@@ -9,8 +9,6 @@ Responsibility:
 """
 
 from typing import Literal
-import hashlib
-import json
 from assistant.components.recommendations.tags import DirectionTag
 from pydantic import BaseModel, Field
 
@@ -42,6 +40,7 @@ class ReadingMaterial(BaseModel):
     text: str
     metadata: dict = Field(default_factory=dict)
     revision: str = ""
+    version: int | None = None
     full_text_verified: bool = False
     archive_requirements: str = ""
     human_instruction: str = ""
@@ -49,18 +48,10 @@ class ReadingMaterial(BaseModel):
 
     @property
     def fingerprint(self) -> str:
-        """Hash meaningful content instead of synchronization timestamps.
-
-        Returns:
-            Digest identifying the captured material being processed.
-        """
-        material = {
-            "title": self.title, "text": self.text, "metadata": self.metadata,
-            "full_text_verified": self.full_text_verified,
-        }
-        serialized = json.dumps(material, sort_keys=True, ensure_ascii=False)
-        digest = hashlib.sha256(serialized.encode()).hexdigest()
-        return digest
+        """Identify the page revision used for this reading."""
+        from assistant.components.data.version import PageVersion
+        return PageVersion(page_id=self.page_id, page_name=self.title, last_modified_time=self.revision,
+                           page_version=getattr(self, "version", None)).identifier
 
     @property
     def identity(self) -> str:

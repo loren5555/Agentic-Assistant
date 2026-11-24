@@ -23,7 +23,7 @@ class Proposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: str
-    kind: Literal["execution", "clarification", "retention"] = "execution"
+    kind: Literal["execution", "clarification", "retention"] | SkipJsonSchema[Literal["resolution"]] = "execution"
     retention: RetainedArtifact | None = Field(default=None, exclude_if=lambda value: value is None)
     understanding: str
     reason: str
@@ -54,7 +54,7 @@ class Proposal(BaseModel):
             return self
         if getattr(self, "retention", None) is not None:
             raise ValueError("Only retention proposals carry material ready for publication")
-        if self.kind == "clarification":
+        if self.kind in {"clarification", "resolution"}:
             if not self.questions or any(not question.strip() for question in self.questions):
                 raise ValueError("A clarification proposal requires focused questions")
         elif (

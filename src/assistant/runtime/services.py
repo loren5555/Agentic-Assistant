@@ -11,6 +11,7 @@ from assistant.components.coordination.curator.protocol import CuratorProtocol
 from assistant.components.coordination.memory_reviewer.protocol import MemoryReviewerProtocol
 from assistant.components.coordination.organizer.protocol import OrganizerProtocol
 from assistant.components.coordination.proposer.protocol import ProposerProtocol
+from assistant.components.coordination.resolver import ResolverProtocol
 from assistant.components.coordination.reconciler.protocol import ReconcilerProtocol
 from assistant.components.coordination.router.protocol import RouterProtocol
 
@@ -40,13 +41,14 @@ class Services:
         config: Provider selections and opaque provider options.
     """
 
-    def __init__(self, config: AssistantConfig) -> None:
+    def __init__(self, config: AssistantConfig, index=None) -> None:
         """Keep configuration without initializing models or network clients.
 
         Args:
             config: Application settings loaded from YAML.
         """
         self.config = config
+        self.index = index
         self._processors: dict[str, SourceProcessor] = {}
 
     # Data access and destinations.
@@ -106,7 +108,10 @@ class Services:
     def publisher(self) -> PublisherProtocol:
         """Publish accepted typed outcomes to their destination collections."""
         name = self.config.providers.publisher
-        return get_plugin("data.publisher", name).InformationPublisher(self.config.provider_options[name])
+        publisher = get_plugin("data.publisher", name).InformationPublisher(self.config.provider_options[name])
+        if self.index and name == "notion":
+            publisher.papers.record_maintenance = self.index.record_maintenance
+        return publisher
 
     @cached_property
     def feed(self) -> ResearchFeedProtocol:
@@ -120,7 +125,10 @@ class Services:
     def discovery_pool(self) -> DiscoveryPoolProtocol:
         """Provide the visible discovery cache independently from Feed storage."""
         plugin = get_plugin("data.discovery_pool", self.config.providers.discovery_pool)
-        return plugin.DiscoveryPool(self.config.provider_options[self.config.providers.discovery_pool])
+        pool = plugin.DiscoveryPool(self.config.provider_options[self.config.providers.discovery_pool])
+        if self.index and self.config.providers.discovery_pool == "notion":
+            pool.record_maintenance = self.index.record_maintenance
+        return pool
 
     @cached_property
     def recommendation_tags(self):
@@ -166,6 +174,10 @@ class Services:
         plugin = get_plugin("coordination.router", name)
         service = plugin.DecisionRouter(self.config.provider_options[name])
         return service
+
+    @cached_property
+    def resolver(self) -> ResolverProtocol:
+        return get_plugin("coordination.resolver", "local").Resolver(self.config.provider_options["local"])
 
     @cached_property
     def reconciler(self) -> ReconcilerProtocol:

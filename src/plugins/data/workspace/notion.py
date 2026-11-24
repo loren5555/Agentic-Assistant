@@ -109,9 +109,16 @@ class Workspace:
 
     def read_for_writing(self, ref: str, collection: str) -> dict:
         """Load the full authorized page in one request sequence for a known writing target."""
-        page = self._read_page(ref)
+        from notion_client.errors import APIResponseError
+        from assistant.components.coordination.resolver import DestinationUnavailable
+        try:
+            page = self._read_page(ref)
+        except APIResponseError as exc:
+            if exc.status == 404:
+                raise DestinationUnavailable(f"Writing target is unavailable: {ref}") from exc
+            raise
         if page["collection"] != collection:
-            raise ValueError(f"Writing target belongs to {page['collection']}, expected {collection}")
+            raise DestinationUnavailable(f"Writing target belongs to {page['collection']}, expected {collection}")
         return page
 
     @trace_call("tool", "read_workspace_item")
@@ -141,7 +148,9 @@ class Workspace:
                 if parent == resolve_sparks(client, self.options).replace("-", ""):
                     kind = "spark"
             if not kind or page.get("archived") or page.get("in_trash"):
-                raise ValueError("Page outside active workspace collections")
+                from assistant.components.coordination.resolver import DestinationUnavailable
+                raise DestinationUnavailable("Page outside active workspace collections")
             body = page_markdown(client, page["id"])
             entry = describe(kind, page)
-        return {**entry, "content": body}
+        from assistant.components.data.version import PageVersion
+        return {**entry, "content": body, "version": PageVersion.from_notion(page, "Version").model_dump()}

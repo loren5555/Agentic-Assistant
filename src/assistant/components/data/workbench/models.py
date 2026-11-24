@@ -28,6 +28,9 @@ def result_publication_key(version: int, content: str) -> str:
     return "result:" + hashlib.sha256(payload.encode()).hexdigest()
 
 
+from assistant.components.data.version import PageVersion
+
+
 class WorkbenchItem(BaseModel):
     """Read a workbench row without coupling callers to Notion properties.
 
@@ -72,6 +75,12 @@ class WorkbenchItem(BaseModel):
     retention_text: str | None = Field(default=None, exclude_if=lambda value: value is None)
     execution_error: str = ""
     selected_action_id: str = ""
+
+    revision: str = ""
+
+    @property
+    def page_version_ref(self) -> PageVersion:
+        return PageVersion(page_id=self.page_id, page_name=self.title, last_modified_time=self.revision, page_version=self.proposal_version)
 
     @property
     def needs_input(self) -> bool:

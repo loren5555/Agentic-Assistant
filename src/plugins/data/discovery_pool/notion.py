@@ -72,6 +72,7 @@ class DiscoveryPool:
     def __init__(self, options: Mapping[str, object]) -> None:
         """Bind pool identity and connection; no network work occurs here."""
         self.settings = ResearchFeedSettings.model_validate(options)
+        self.record_maintenance = None
         self.source_id = self.settings.discovery_pool_data_source_id
         self.logger = get_logger("plugins.data.discovery_pool.notion")
 
@@ -214,7 +215,14 @@ class DiscoveryPool:
                     published = None
                 properties["Published"] = {"date": {"start": published} if published else None}
                 if key in known:
-                    client.pages.update(page_id=known[key]["id"], properties=properties)
+                    previous_page = known[key]
+                    updated_page = client.pages.update(page_id=previous_page["id"], properties=properties)
+                    if self.record_maintenance:
+                        from assistant.components.data.version import PageVersion
+                        self.record_maintenance(PageVersion.from_notion(previous_page, "Agent Version"),
+                                                PageVersion.from_notion(updated_page, "Agent Version"))
+                    if updated_page:
+                        known[key] = updated_page
                     updated += 1
                 else:
                     properties.update({"First Seen": {"date": {"start": day}}, "State": {"select": {"name": "Active"}}})

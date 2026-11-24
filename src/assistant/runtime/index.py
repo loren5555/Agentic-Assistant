@@ -30,6 +30,7 @@ class WorkIndex:
             )
             connection.execute("CREATE TABLE IF NOT EXISTS source_acknowledgements ("
                                "submitted TEXT PRIMARY KEY, acknowledged TEXT NOT NULL)")
+            connection.execute("CREATE TABLE IF NOT EXISTS resolution_titles (page_id TEXT PRIMARY KEY, title TEXT NOT NULL)")
             connection.execute("CREATE TABLE IF NOT EXISTS recommendation_coverage ("
                                "identity TEXT PRIMARY KEY, breadth TEXT, age TEXT, day TEXT)")
 
@@ -99,6 +100,21 @@ class WorkIndex:
             return connection.execute("SELECT 1 FROM source_acknowledgements WHERE acknowledged=? LIMIT 1",
                                       (snapshot,)).fetchone() is not None
 
+    def record_maintenance(self, previous, current):
+        """Advance only acknowledged versions matching the actual pre-write page."""
+        if previous == current:
+            return
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE source_acknowledgements SET acknowledged=? WHERE acknowledged=?",
+                       (current.identifier, previous.identifier))
+            db.execute("INSERT OR REPLACE INTO source_acknowledgements VALUES (?, ?)",
+                       (previous.identifier, current.identifier))
+
+    def acknowledged_pair(self, submitted: str, current: str) -> bool:
+        with closing(sqlite3.connect(self.path)) as db:
+            return db.execute("SELECT 1 FROM source_acknowledgements WHERE submitted=? AND acknowledged=?",
+                              (submitted, current)).fetchone() is not None
+
     def record_acknowledgement(self, submitted: str, acknowledged: str) -> None:
         """Recognize the timestamp produced by our own successful source update."""
         with closing(sqlite3.connect(self.path)) as connection, connection:
@@ -123,6 +139,14 @@ class WorkIndex:
                 (source_key, fingerprint, workflow_id, page_id, status),
             )
 
+    def remember_resolution(self, page_id, title):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("INSERT OR REPLACE INTO resolution_titles VALUES (?, ?)", (page_id, title))
+
+    def close_if_current(self, key: str, page: str, status: str) -> None:
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE work SET status=? WHERE source_key=? AND page_id=?", (status, key, page))
+
     def list_active(self) -> list[dict]:
         """List only managed records currently awaiting human review.
 
@@ -131,6 +155,6 @@ class WorkIndex:
         """
         with closing(sqlite3.connect(self.path)) as connection, connection:
             connection.row_factory = sqlite3.Row
-            rows = connection.execute("SELECT * FROM work WHERE status IN ('Open', 'Needs Input', 'Executed')").fetchall()
+            rows = connection.execute("SELECT * FROM work WHERE status IN ('Open', 'Needs Input','Needs Resolution', 'Executed')").fetchall()
         records = [dict(row) for row in rows]
         return records

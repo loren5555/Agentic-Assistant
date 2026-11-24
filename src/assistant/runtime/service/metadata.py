@@ -386,7 +386,7 @@ class RunMetadata:
                     business = [
                         dict(row)
                         for row in connection.execute(
-                            "SELECT source_key,page_id,status FROM work WHERE workflow_id=? AND status IN ('Open','Needs Input','Executed') LIMIT 101",
+                            "SELECT source_key,page_id,status FROM work WHERE workflow_id=? AND status IN ('Open','Needs Input','Needs Resolution','Executed') LIMIT 101",
                             (workflow_id,),
                         ).fetchall()
                     ]
@@ -397,6 +397,18 @@ class RunMetadata:
             "partial": len(children) > 100 or len(parents) > 100 or len(business) > 100,
             "step_count": step_count,
         }
+
+    def pending_resolutions(self) -> list[dict]:
+        """Show outstanding human decisions from the local Workbench index."""
+        path = self.directory / "index.sqlite"
+        if not path.exists():
+            return []
+        with closing(self.connect(path)) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name='resolution_titles'").fetchone():
+                return []
+            return [dict(row) for row in db.execute(
+                "SELECT w.page_id, t.title FROM work w JOIN resolution_titles t USING(page_id) "
+                "WHERE w.status='Needs Resolution' ORDER BY w.rowid DESC")]
 
     def queues(self) -> list[dict]:
         """Report queue totals without interpreting saved job payloads."""

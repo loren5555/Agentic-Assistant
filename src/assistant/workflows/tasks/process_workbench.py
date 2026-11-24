@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 import json
+from assistant.components.coordination.resolver import TargetChanged, VersionConflict, source_is_current
 
 from dbos import DBOS
 
@@ -34,6 +35,7 @@ from assistant.runtime.recovery import invoke
 from assistant.workflows.steps.authoring import author
 from assistant.workflows.steps.receive_delivery import process_delivery
 from assistant.workflows.steps.review_memory import queue_feedback
+from assistant.workflows.steps.resolution import PendingWork
 from logger import get_logger, trace_call
 
 if TYPE_CHECKING:
@@ -63,6 +65,11 @@ async def process_workbench(self: TaskWorkflows) -> list[str]:
         logger.info('Review item %d/%d: title=%r status=%s approval=%s acceptance=%s.',
                     position, len(records), current.title, current.status,
                     current.human_review, current.result_review)
+        if record.get("status") == "Needs Resolution":
+            if current.human_review in {"Resolve", "Rejected"}:
+                operation = "resolution:" + digest(current.page_version_ref.identifier + record["workflow_id"])
+                urls.append(await invoke(operation, self.proposals.apply_resolution, record["source_key"], state, current))
+            continue
         if (current.human_review == SUBMIT_EXTERNAL_RESULT and saved.status == "Open"
                 and current.status in {"Open", "Executed"}):
             url = await process_delivery(self, record, state, saved, current)
@@ -95,7 +102,7 @@ async def process_workbench(self: TaskWorkflows) -> list[str]:
         if not actionable:
             logger.info('Waiting for human review: title=%r.', current.title)
             continue
-        excluded = {"proposal", "result", "curation"}
+        excluded = {"proposal", "result", "curation", "revision"}
         if accepted_plan:
             # Preserve the operation identity when a terminal write succeeds but
             # its acknowledgement is lost before the checkpoint is saved.
@@ -140,26 +147,31 @@ async def review_item(self: WorkbenchWorkflows, key: str, state: dict) -> str:
         item.result is not None and item.result.action_id == "plan"
         and item.status in {"Executed", "Finished"} and item.result_review == "Qualified"
     ):
-        updated = self.accept_plan(source, item)
+        try:
+            updated = self.accept_plan(source, item)
+        except VersionConflict as exc:
+            return await self.open_resolution(key, source, PendingWork(origin=item, result=item.result), str(exc))
         item.status = "Finished"
         await self.save_checkpoint(key, source, item)
         logger.info("Proposing execution of the accepted plan: title=%r.", item.result.plan.title)
         return await invoke("intake:v2:" + updated.intake_snapshot, self.submit_proposal, key, updated)
-    current_source = self.read_source(source)
-    if current_source.fingerprint != source.fingerprint:
-        logger.info('Source changed; returning work to normal intake: title=%r.', item.title)
-        return await self.reconcile_item(key, source, item)
+    if not self.source_matches(source):
+        return await self.open_resolution(key, source, PendingWork(origin=item, result=item.result),
+                                          "The source of this reviewed task has changed.")
     if item.publication_key != saved.publication_key:
-        raise RuntimeError("Report publication changed; reconcile the work before execution")
+        return await self.open_resolution(key, source, PendingWork(origin=item, result=item.result),
+                                          "The reviewed publication has changed.")
 
     retention = item.proposal.kind == "retention" and item.status == "Open" and item.human_review == "Approved"
     if retention and (item.selected_action_id != "retain_material"
                       or not item.proposal.selected_action or item.proposal.selected_action.id != "retain_material"
                       or item.proposal_version != item.proposal.version):
-        raise RuntimeError("The reviewed retention route or proposal version changed")
+        return await self.open_resolution(key, source, PendingWork(origin=item),
+                                          "The approved destination or proposal version changed.")
     if item.status == "Open" and item.human_review == "Approved" and not retention:
         task = TaskRequest(workbench_url=item.url, proposal=item.proposal,
                            instruction=item.human_instruction, source=source)
+        result = None
         try:
             result = await self.execute(task, item)
             if result.questions:
@@ -168,6 +180,8 @@ async def review_item(self: WorkbenchWorkflows, key: str, state: dict) -> str:
                 item = self.read_review(item)
             else:
                 item = self.save_result(source, item, result)
+        except VersionConflict as error:
+            return await self.open_resolution(key, source, PendingWork(origin=item, result=result), str(error))
         except Exception as error:
             try:
                 self.save_error(item, f"{type(error).__name__}: {error}")
@@ -175,17 +189,42 @@ async def review_item(self: WorkbenchWorkflows, key: str, state: dict) -> str:
                 logger.exception("Could not report execution error: title=%r.", item.title)
             raise
     elif retention or (item.status == "Executed" and item.result_review == "Qualified"):
-        decision = await self.extract(item, source)
+        try:
+            decision = await self.extract(item, source)
+        except VersionConflict as exc:
+            return await self.open_resolution(key, source, PendingWork(origin=item, result=item.result), str(exc))
         for position, artifact in enumerate(decision.artifacts):
             identity = f"{item.page_id}:{item.proposal.version}:{item.publication_key}:{position}:{artifact.kind}"
             approved = (retention and not item.human_instruction.strip()) or bool(item.result and item.result.artifacts)
-            artifact = await self.write_manuscript(source, artifact, item, approved)
+            try:
+                artifact = await self.write_manuscript(source, artifact, item, approved)
+            except VersionConflict as exc:
+                item.curation = decision
+                return await self.open_resolution(key, source, PendingWork(origin=item, work=artifact, needs_destination=True), str(exc))
             decision.artifacts[position] = artifact
-            receipt = self.publish_artifact(source, item, artifact, digest(identity))
+            try:
+                receipt = self.publish_artifact(source, item, artifact, digest(identity))
+            except TargetChanged as exc:
+                if approved:
+                    item.curation = decision
+                    return await self.open_resolution(key, source, PendingWork(origin=item, work=artifact), str(exc))
+                revised = artifact.model_copy(update={"target_revision": "", "target_version": None})
+                try:
+                    artifact = await self.write_manuscript(source, revised, item, False)
+                    receipt = self.publish_artifact(source, item, artifact, digest(identity))
+                except VersionConflict as exc:
+                    item.curation = decision
+                    return await self.open_resolution(key, source, PendingWork(origin=item, work=artifact), str(exc))
+            except VersionConflict as exc:
+                item.curation = decision
+                return await self.open_resolution(key, source, PendingWork(origin=item, work=artifact), str(exc))
             decision.receipts.append(receipt)
         item.curation = decision
         status = "Archived" if decision.artifacts else "Finished"
-        self.close_item(source, item, status)
+        try:
+            self.close_item(source, item, status)
+        except VersionConflict as exc:
+            return await self.open_resolution(key, source, PendingWork(origin=item, result=item.result), str(exc))
         item.status = status
 
     await self.save_checkpoint(key, source, item)
@@ -257,9 +296,9 @@ async def execute(self: WorkbenchWorkflows, task: TaskRequest, item: WorkbenchIt
     if selected is None:
         raise RuntimeError("This proposal has no reviewed workflow; request revision and submit a fresh proposal")
     if item.selected_action_id != selected.id:
-        raise RuntimeError("Selected Action differs from the capability approved with this proposal")
+        raise VersionConflict("Selected Action differs from the capability approved with this proposal")
     if item.proposal_version != task.proposal.version:
-        raise RuntimeError("Proposal Version differs from the reviewed proposal snapshot")
+        raise VersionConflict("Proposal Version differs from the reviewed proposal snapshot")
     source = task.source
     self.check_authorization(source, item)
     action = selected.id
@@ -427,6 +466,8 @@ async def extract(self: WorkbenchWorkflows, item: WorkbenchItem, source: SourceM
     Returns:
         Current extraction decision.
     """
+    if source is not None:
+        self.check_authorization(source, item)
     logger.info(
         'Curating %s: title=%r.',
         "approved material" if item.proposal.kind == "retention" else "accepted result",
@@ -537,16 +578,10 @@ def check_authorization(self: WorkbenchWorkflows, source: SourceMaterial, item: 
         item: Approval or acceptance snapshot used by the operation.
     """
     current = self.services.workbench.read_item(item.page_id)
-    current_source = self.read_current_source(source)
-    if submitted_report is not None:
-        if self.services.workbench.read_external_report(item.page_id) != submitted_report:
-            raise RuntimeError("External report changed during submission. Run process-workbench to receive the latest report.")
-    if getattr(item, "retention_text", None) is not None:
-        live_text = self.services.workbench.read_retention_text(item.page_id, item.proposal.retention)
-        if live_text != item.retention_text:
-            raise RuntimeError("Reviewed retention text changed; publication stopped")
+    if current.page_version_ref != item.page_version_ref:
+        raise VersionConflict("The reviewed Workbench document changed before publication.")
     fields = ("status", "human_review", "publication_key", "selected_action_id", "proposal_version")
     if submitted_report is None:
         fields += ("human_instruction", "result_review", "result_feedback")
-    if current_source.fingerprint != source.fingerprint or any(getattr(current, field) != getattr(item, field) for field in fields):
-        raise RuntimeError("Source, publication, or human authorization changed; publication stopped")
+    if not source_is_current(self, source) or any(getattr(current, field) != getattr(item, field) for field in fields):
+        raise VersionConflict("Source, publication, or human authorization changed; publication stopped")

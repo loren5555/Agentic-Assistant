@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from assistant.components.data.version import PageVersion
 from assistant.components.data.publisher.models import PublicationReceipt
 from assistant.components.execution.briefer.models import PaperReadingMetadata
 
@@ -31,6 +32,7 @@ class RetainedArtifact(BaseModel):
     target_page_id: str | None = Field(default=None, exclude_if=lambda v: v is None,
         description="Existing verified Papers or Knowledge page for the same work.")
     contribution: Literal["work", "discussion", "addition"] = Field(default="work", exclude_if=lambda v: v == "work")
+    target_version: SkipJsonSchema[PageVersion | None] = Field(default=None, exclude_if=lambda v: v is None)
     target_revision: SkipJsonSchema[str] = Field(default="", exclude_if=lambda v: not v)
     summary: SkipJsonSchema[str] = Field(default="", exclude_if=lambda v: not v)
     evidence_level: SkipJsonSchema[str | None] = Field(default=None, exclude_if=lambda v: v is None)

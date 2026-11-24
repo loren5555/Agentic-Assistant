@@ -43,6 +43,10 @@ class SourceProcessor(Protocol):
         """
         ...
 
+    def read_version(self, source: SourceMaterial):
+        """Local providers can read their stored record without a remote body fetch."""
+        return self.read(source).page_version_ref
+
     def read(self, source: SourceMaterial) -> SourceMaterial:
         """Refresh source scope.
 

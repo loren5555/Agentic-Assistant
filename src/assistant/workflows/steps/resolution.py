@@ -1,0 +1,230 @@
+"""Retain unfinished work and route human conflict decisions back to its owner.
+
+The intake and review workflows save remaining assignments, previously confirmed
+receipts and any completed execution result beside the resolution card. A later
+Workbench pass consumes that continuation without invoking the original worker.
+"""
+
+from dbos import DBOS
+from pydantic import BaseModel, Field
+from assistant.components.coordination.curator.models import RetainedArtifact
+from assistant.components.coordination.proposer.models import Proposal
+from assistant.components.coordination.resolver import VersionConflict
+from assistant.components.data.sources.models import SourceMaterial, SourceArchive
+from assistant.components.data.workbench.models import WorkbenchItem
+from assistant.components.execution.task_worker.models import TaskResult
+from assistant.runtime.records import digest
+from logger import get_logger
+
+logger = get_logger("workflows.resolution")
+
+
+class PendingWork(BaseModel):
+    work: RetainedArtifact | None = None
+    remaining: list[RetainedArtifact] = Field(default_factory=list)
+    archives: list[SourceArchive] = Field(default_factory=list)
+    position: int = 0
+    publication: str = ""
+    propose: bool = True
+    origin: WorkbenchItem | None = None
+    result: TaskResult | None = None
+    needs_destination: bool = False
+
+
+@DBOS.step(name="ProposalWorkflows.source_matches")
+def source_matches(self, source):
+    from assistant.components.coordination.resolver import source_is_current
+    return source_is_current(self, source)
+
+
+@DBOS.step(name="ProposalWorkflows.resolve_source_change")
+async def resolve_source_change(self, source, work):
+    return await self.services.resolver.decide(source, work)
+
+
+@DBOS.step(name="ProposalWorkflows.open_resolution")
+async def open_resolution(self, key, source, pending: PendingWork, reason: str):
+    title = f"Resolve: {source.title}"
+    instruction = ("Integrate the retained draft with the current material."
+                   if pending.work and not pending.origin else
+                   "Prepare a fresh proposal using the current requirements and retained work.")
+    if pending.needs_destination:
+        instruction = "Prepare a new proposal to choose a destination for the retained manuscript."
+    if pending.origin and pending.result:
+        instruction = ("Keep the completed result. Deliver it if its original approval still holds, "
+                       "otherwise prepare a fresh proposal using the result and current requirements.")
+    if pending.origin and pending.work:
+        instruction = ("Resume the remaining publications if their original acceptance still holds; "
+                       "otherwise propose a new scope with the retained work.")
+    links = [archive.url for archive in pending.archives]
+    if pending.origin:
+        links.append(pending.origin.url)
+        if pending.origin.curation:
+            links.extend(receipt.url for receipt in pending.origin.curation.receipts)
+    if links:
+        reason += "\n\n" + "\n".join(dict.fromkeys(links))
+    proposal = Proposal(kind="resolution", title=title, understanding=reason,
+                        reason=instruction, questions=[instruction], version=source.version)
+    card = self.services.workbench.submit(source, proposal, DBOS.workflow_id + ":resolution")
+    card.proposal = proposal
+    state = {"source": source.model_dump(mode="json"), "item": card.model_dump(mode="json"),
+             "pending_work": pending.model_dump(mode="json")}
+    await DBOS.set_event_async("state", state)
+    self.index.remember_resolution(card.page_id, source.title)
+    self.index.save(key, source.intake_snapshot, DBOS.workflow_id, card.page_id, "Needs Resolution")
+    logger.info("Waiting for a resolution on %s: %s", source.title, reason)
+    return card.url
+
+
+@DBOS.step(name="ProposalWorkflows.retire_origin")
+def retire_origin(self, origin, status):
+    current = self.services.workbench.read_item(origin.page_id)
+    if (current.status in {"Open", "Executed"} and current.proposal_version == origin.proposal_version
+            and current.publication_key == origin.publication_key):
+        self.services.workbench.set_status(current, status)
+
+
+@DBOS.step(name="ProposalWorkflows.finish_resolution")
+def finish_resolution(self, card, status, key, source):
+    current = self.services.workbench.read_item(card.page_id)
+    if current.status != status:
+        self.services.workbench.set_status(current, status)
+    # A fresh proposal may already own this source pointer.
+    self.index.close_if_current(key, card.page_id, status)
+
+
+async def draft_current(self, key, source):
+    try:
+        proposal = await self.draft(source, self.recall_memory("proposer")["instructions"])
+        proposal = await self.select_action(source, proposal)
+        item = self.publish_proposal(source, proposal)
+    except VersionConflict as exc:
+        return await self.open_resolution(key, source, PendingWork(archives=list(filter(None, [source.archive, *source.additional_archives]))), str(exc))
+    await self.save_checkpoint(key, source, item)
+    self.acknowledge(source)
+    return item.url
+
+
+@DBOS.workflow(name="ProposalWorkflows.apply_resolution")
+async def apply_resolution(self, key, state, decision):
+    source = SourceMaterial.model_validate(state["source"])
+    card = self.read_review(decision)
+    if card.human_review != decision.human_review or card.page_version_ref != decision.page_version_ref:
+        return card.url
+    pending = PendingWork.model_validate(state["pending_work"])
+    if card.status in {"Finished", "Deprecated"}:
+        self.finish_resolution(card, card.status, key, source)
+        return card.url
+    if card.human_review == "Rejected":
+        if pending.origin:
+            self.retire_origin(pending.origin, "Deprecated")
+        self.acknowledge(source)
+        self.finish_resolution(card, "Deprecated", key, source)
+        return card.url
+    if card.human_review != "Resolve" or card.status != "Needs Resolution":
+        return card.url
+    current = self.read_source(source)
+    instruction = card.human_instruction or card.proposal.reason
+    current = current.model_copy(update={"supplement": "\n\n".join(filter(None, [current.supplement, instruction]))})
+    if pending.archives:
+        current.archive, *current.additional_archives = pending.archives
+    if pending.origin and not pending.needs_destination and not card.human_instruction.strip() and await resume_reviewed_work(
+            self, key, source, pending):
+        self.finish_resolution(card, "Finished", key, source)
+        return pending.origin.url
+    if pending.work and not pending.origin and not pending.needs_destination:
+        from assistant.workflows.steps.submit_proposal import complete_archives
+        # Retain the saved interpretation and use the newest source and target for writing.
+        current.organization = source.organization
+        url = await complete_archives(self, key, current, pending, refresh=True)
+    else:
+        if pending.result:
+            current.organization = "Existing result, completed under the previous approval:\n" + pending.result.model_dump_json(exclude={"process"})
+        if pending.work:
+            current.organization += "\nRetained manuscript:\n" + pending.work.content
+        if pending.origin:
+            current.organization += "\nPrevious Workbench record: " + pending.origin.url
+            if pending.origin.proposal:
+                current.organization += "\nOriginal approved scope:\n" + pending.origin.proposal.model_dump_json(
+                    exclude={"process", "routing_process"})
+            if pending.origin.curation:
+                current.organization += "\nAlready published:\n" + "\n".join(
+                    receipt.url for receipt in pending.origin.curation.receipts)
+        url = await draft_current(self, key, current)
+        if pending.origin:
+            self.retire_origin(pending.origin, "Superseded")
+    self.finish_resolution(card, "Finished", key, source)
+    return url or card.url
+
+
+async def resume_reviewed_work(self, key, source, pending):
+    """Apply retained effects only under their original approval, without running the worker."""
+    saved = pending.origin
+    live = self.read_review(saved)
+    fields = ("human_review", "result_review", "selected_action_id", "proposal_version",
+              "status", "human_instruction", "result_feedback", "publication_key")
+    if saved.page_version_ref != live.page_version_ref or any(getattr(saved, field) != getattr(live, field) for field in fields):
+        return False
+    if not self.source_matches(source):
+        return False
+    try:
+        if pending.work and saved.curation:
+            decision = saved.curation
+            for position in range(len(decision.receipts), len(decision.artifacts)):
+                assignment = decision.artifacts[position]
+                # Writer integrates against the latest authorized target.
+                assignment = assignment.model_copy(update={"target_revision": "", "target_version": None})
+                work = await self.write_manuscript(source, assignment, live, False)
+                publication = f"{live.page_id}:{live.proposal.version}:{live.publication_key}:{position}:{work.kind}"
+                receipt = self.publish_artifact(source, live, work, digest(publication))
+                decision.artifacts[position] = work
+                decision.receipts.append(receipt)
+            live.curation = decision
+            self.close_item(source, live, "Archived")
+            live.status = "Archived"
+        elif pending.result and live.status == "Open" and live.human_review in {"Approved", "Submit External Result"}:
+            live = self.save_result(source, live, pending.result)
+        else:
+            return False
+    except VersionConflict:
+        return False
+    await self.save_checkpoint(key, source, live)
+    return True
+
+
+def retained_intake(steps, current):
+    """Import a manuscript only from a confirmed pre-write source-check failure."""
+    failed = [step for step in steps if step["error"] is not None]
+    if len(failed) != 1 or failed[0]["function_name"] != "ProposalWorkflows.publish_manuscript":
+        return None
+    error = failed[0]["error"]
+    if not isinstance(error, ValueError) or not str(error).startswith("Source changed before publication:"):
+        return None
+    outputs = {step["function_name"]: step["output"] for step in steps if step["output"] is not None}
+    saved = outputs.get("ProposalWorkflows.organize_source")
+    work = outputs.get("ProposalWorkflows.write_manuscript")
+    commission = outputs.get("ProposalWorkflows.commission_source")
+    if not (isinstance(saved, SourceMaterial) and isinstance(work, RetainedArtifact)
+            and saved.page_version_ref == current.page_version_ref and commission):
+        return None
+    # Older multi-output runs can contain interleaved metadata-only works and
+    # published receipts. Let the operator inspect ambiguous histories.
+    if len(commission.artifacts) != 1 or any(step["function_name"] == "ProposalWorkflows.publish_manuscript"
+                                              and step["error"] is None for step in steps):
+        return None
+    from assistant.components.coordination.organizer.models import OrganizedInformation
+    organized = OrganizedInformation.model_validate_json(saved.organization)
+    return saved, PendingWork(work=work, propose=organized.worth_proposing or any(h.workbench_url for h in saved.history))
+
+
+@DBOS.workflow(name="ProposalWorkflows.publish_retained_intake")
+async def publish_retained_intake(self, key, source, pending):
+    from assistant.workflows.steps.submit_proposal import complete_archives
+    return await complete_archives(self, key, source, pending)
+
+
+@DBOS.workflow(name="ProposalWorkflows.inspect_old_intake")
+async def inspect_old_intake(self, key, source, operation):
+    reason = (f"The unfinished operation {operation} used an older application version. "
+              "Its publication history could not be confirmed. Inspect the existing outputs before continuing.")
+    return await self.open_resolution(key, source, PendingWork(), reason)

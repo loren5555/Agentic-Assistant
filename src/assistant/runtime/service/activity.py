@@ -39,6 +39,9 @@ STEPS = {
     "apply_reconciliation": ("处理反馈并更新来源", "Reconciler"), "save_error": ("记录执行错误", "Workbench"),
     "read_preferences": ("读取推荐方向", "Recommendation Tags"), "read_interests": ("读取研究兴趣", "Research Interests"),
     "collection_brief": ("确定本次检索重点", "Collector"), "collect": ("收集研究候选", "Collector"),
+    "prepare_candidate": ("整理单条推荐候选", "Recommender"), "source_matches": ("核验来源版本", "Resolver"),
+    "resolve_source_change": ("评估来源变更", "Resolver"), "open_resolution": ("提交待裁决事项", "Workbench"),
+    "apply_resolution": ("应用人工裁决", "Resolver"), "finish_resolution": ("完成裁决", "Workbench"),
     "discover": ("搜索研究候选", "Discovery"), "prepare_pool_display": ("整理候选与研究方向", "Recommender"),
     "refresh_pool": ("更新发现池", "Discovery Pool"), "rank": ("选择精读候选", "Recommender"),
     "read": ("阅读研究证据", "Evidence Reader"), "assess": ("评估推荐价值", "Recommender"),
@@ -342,7 +345,7 @@ class UsageTotals:
                 step = short_name(row["function_name"])
                 metric = None
                 if step == "read_review":
-                    reviewed = obj.get("human_review") in {"Approved", "Rejected", "Revision Requested", "Submit External Result"}
+                    reviewed = obj.get("human_review") in {"Approved", "Resolve", "Rejected", "Revision Requested", "Submit External Result"}
                     accepted = obj.get("result_review") in {"Qualified", "Unqualified"}
                     if obj.get("page_id") and (reviewed or accepted):
                         metric = ("review", obj["page_id"])

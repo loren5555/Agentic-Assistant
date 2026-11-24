@@ -32,6 +32,8 @@ async def reconcile_feedback(self) -> list[str]:
     records = self.list_active()
     logger.info('Collecting human feedback: active_work=%d.', len(records))
     for record in records:
+        if record["status"] == "Needs Resolution":
+            continue
         state = await DBOS.get_event_async(record["workflow_id"], "state", timeout_seconds=0)
         if state is None:
             raise RuntimeError(f"Managed work has no state: {record['workflow_id']}")
@@ -76,7 +78,12 @@ async def reconcile_item(self, key: str, source: SourceMaterial, item: Workbench
     Returns:
         Closed Workbench page URL.
     """
-    item = self.apply_reconciliation(source, item)
+    from assistant.components.coordination.resolver import VersionConflict
+    from assistant.workflows.steps.resolution import PendingWork
+    try:
+        item = self.apply_reconciliation(source, item)
+    except VersionConflict as exc:
+        return await self.open_resolution(key, source, PendingWork(origin=item, result=item.result), str(exc))
     await self.save_checkpoint(key, source, item)
     return item.url
 
@@ -99,7 +106,8 @@ def apply_reconciliation(self, source: SourceMaterial, item: WorkbenchItem) -> W
         return item.model_copy(update={"status": decision.status})
     fields = ("status", "human_review", "human_instruction", "result_review", "result_feedback", "publication_key")
     if any(getattr(current, field) != getattr(item, field) for field in fields):
-        raise RuntimeError("Human feedback changed during reconciliation")
+        from assistant.components.coordination.resolver import VersionConflict
+        raise VersionConflict("Human feedback changed during reconciliation")
     if decision.feedback is not None:
         updated = self.services.processor(source.kind).apply_feedback(source, decision.feedback)
         logger.info('Feedback returned to source: title=%r version=%d; awaiting normal intake.', updated.title, updated.version)

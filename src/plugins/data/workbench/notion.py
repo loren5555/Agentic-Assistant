@@ -172,7 +172,7 @@ class Workbench(WorkbenchProtocol):
         )
         properties = {
             "Name": {"title": self._rich_text(proposal.title)},
-            "Status": {"select": {"name": "Needs Input" if proposal.kind == "clarification" else "Open"}},
+            "Status": {"select": {"name": {"resolution": "Needs Resolution", "clarification": "Needs Input"}.get(proposal.kind, "Open")}},
             "Source": {"rich_text": self._rich_text(source.url)},
             "Source Kind": {"rich_text": self._rich_text(source.kind)},
             "Execution Error": {"rich_text": []},
@@ -185,6 +185,7 @@ class Workbench(WorkbenchProtocol):
         report = self._report_text(source, proposal)
         key = publication_key("proposal", proposal.model_dump_json(exclude={"process", "routing_process"}))
         if workflow_id:
+            properties["Workflow ID"] = {"rich_text": self._rich_text(workflow_id)}
             report += f"\n\nWorkflow: {workflow_id}"
         if proposal.kind == "execution" and proposal.selected_action and supports_external_report(proposal.selected_action.id):
             report += (f"\n\nTo submit completed work, paste its report and evidence links below, "
@@ -195,11 +196,10 @@ class Workbench(WorkbenchProtocol):
         with Client(auth=self.settings.token) as client:
             existing = []
             if workflow_id:
-                candidates = self._query_pages(
+                existing = self._query_pages(
                     client, self.settings.workbench_data_source_id,
-                    {"property": "Source", "rich_text": {"equals": source.url}},
+                    {"property": "Workflow ID", "rich_text": {"equals": workflow_id}},
                 )
-                existing = [page for page in candidates if f"Workflow: {workflow_id}" in self._markdown(client, page["id"])]
                 if len(existing) > 1:
                     raise ValueError(f"Duplicate Workbench workflow: {workflow_id}")
             if existing:
@@ -502,6 +502,7 @@ class Workbench(WorkbenchProtocol):
             page_id=page["id"],
             url=page["url"],
             title=self._title(page),
+            revision=page.get("last_edited_time", ""),
             status=self._select(properties, "Status"),
             human_review=self._select(properties, "Human Review"),
             human_instruction=self._plain_text(properties.get("Human Instruction", {}).get("rich_text", [])),
@@ -566,6 +567,10 @@ class Workbench(WorkbenchProtocol):
                 "Edit the material below or add Human Instruction, then set Human Review to Approved to publish.",
                 "## Material to retain", artifact.content,
             ])
+        elif proposal.kind == "resolution":
+            lines.extend(["## Decision needed", *proposal.questions,
+                          "Choose Resolve to accept the suggested action, or add Human Instruction first. "
+                          "Choose Rejected to stop and keep the existing work."])
         elif proposal.kind == "clarification":
             lines.extend([
                 "## Input needed",
@@ -604,7 +609,10 @@ class Workbench(WorkbenchProtocol):
             ensure_select_option(client, self.settings.workbench_data_source_id, "Status", "Finished")
             ensure_select_option(client, self.settings.workbench_data_source_id, "Status", "Superseded")
             ensure_select_option(client, self.settings.workbench_data_source_id, "Status", "Needs Input")
+            ensure_select_option(client, self.settings.workbench_data_source_id, "Status", "Needs Resolution")
+            ensure_select_option(client, self.settings.workbench_data_source_id, "Human Review", "Resolve")
             ensure_rich_text(client, self.settings.workbench_data_source_id, "Publication Key")
+            ensure_rich_text(client, self.settings.workbench_data_source_id, "Workflow ID")
             ensure_number(client, self.settings.workbench_data_source_id, "Proposal Version")
             ensure_number(client, self.settings.workbench_data_source_id, "Source Version")
             ensure_rich_text(client, self.settings.workbench_data_source_id, "Source Kind")

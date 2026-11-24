@@ -124,6 +124,7 @@ def routes(application, metadata, respond):
                     )
                 )["counts"],
                 "schedules": document(await DBOS.list_schedules_async()),
+                "resolutions": await asyncio.to_thread(metadata.pending_resolutions),
                 "queues": await asyncio.to_thread(metadata.queues),
             }
         )

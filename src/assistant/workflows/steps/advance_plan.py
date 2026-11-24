@@ -13,6 +13,7 @@ Responsibility:
 """
 
 from dbos import DBOS
+from assistant.components.coordination.resolver import VersionConflict, source_is_current
 
 from assistant.components.data.sources.models import SourceHistory, SourceMaterial
 from assistant.components.data.workbench.models import WorkbenchItem
@@ -38,9 +39,9 @@ def accept_plan(self, source: SourceMaterial, item: WorkbenchItem) -> SourceMate
     fields = ("human_review", "human_instruction", "result_review", "result_feedback",
               "publication_key", "selected_action_id", "proposal_version")
     if current.status not in {"Executed", "Finished"} or current.result_review != "Qualified":
-        raise RuntimeError("Plan acceptance changed before follow-up")
+        raise VersionConflict("Plan acceptance changed before follow-up")
     if any(getattr(current, field) != getattr(item, field) for field in fields):
-        raise RuntimeError("Human review or planned scope changed before follow-up")
+        raise VersionConflict("Human review or planned scope changed before follow-up")
 
     feedback = SourceHistory(
         key="accepted-plan:" + digest(item.page_id + item.publication_key),
@@ -57,8 +58,8 @@ def accept_plan(self, source: SourceMaterial, item: WorkbenchItem) -> SourceMate
     processor = self.services.processor(source.kind)
     current_source = processor.read(source)
     applied = any(entry.key == feedback.key for entry in current_source.history)
-    if not applied and current_source.fingerprint != source.fingerprint:
-        raise RuntimeError("Source changed before its execution plan was accepted")
+    if not applied and not source_is_current(self, source, current_source.page_version_ref):
+        raise VersionConflict("Source changed before its execution plan was accepted")
     logger = get_logger("workflows.advance_plan")
     logger.info("Accepting plan: title=%r; preparing source for a fresh execution proposal.", item.title)
     updated = processor.apply_feedback(source, feedback)

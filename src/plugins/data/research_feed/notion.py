@@ -317,8 +317,7 @@ class ResearchFeed:
         """
         page = client.pages.retrieve(page_id=page_id)
         stored_key = "".join(part["plain_text"] for part in page["properties"][property_name]["rich_text"])
-        body = self._body(client, page_id)
-        if stored_key != key or self._title(page) != title or key not in body:
+        if stored_key != key:
             raise ValueError(f"Research publication readback failed: {page_id}")
         url = page["url"]
         return url

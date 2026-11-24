@@ -153,6 +153,14 @@ class NotionProcessor(SourceProcessor):
         self.logger.info('Pending sources read: source=%s count=%d.', self.kind, len(sources))
         return sources
 
+    def _version(self, page: dict):
+        from assistant.components.data.version import PageVersion
+        return PageVersion.from_notion(page, "Agent Version")
+
+    def read_version(self, source: SourceMaterial):
+        with Client(auth=self.token) as client:
+            return self._version(client.pages.retrieve(page_id=source.page_id))
+
     def _read(self, client: Client, page: dict) -> SourceMaterial:
         """Extract source content and separate assistant-owned context.
 
@@ -257,9 +265,7 @@ class NotionProcessor(SourceProcessor):
             if page["parent"].get("data_source_id", "").replace("-", "") != str(self.data_source_id).replace("-", ""):
                 raise ValueError(f"Page does not belong to {self.kind}: {source.page_id}")
             version = int(page["properties"].get("Agent Version", {}).get("number") or 1)
-            changed = (version, page["last_edited_time"]) != (source.version, source.revision)
-            if changed and self.kind == "pool" and version == source.version:
-                changed = self._read(client, page).fingerprint != source.fingerprint
+            changed = self._version(page) != source.page_version_ref
             if changed:
                 self.logger.info('Proposal retained; skipping source acknowledgement because the input changed: '
                                  'title=%r version=%s→%s edited=%s→%s.',

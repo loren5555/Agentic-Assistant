@@ -40,6 +40,10 @@ def read_delivery(self, saved: WorkbenchItem, current: WorkbenchItem) -> TaskRes
                 or current.publication_key != saved.publication_key):
             raise ExternalReportError("The proposal version, selected action or publication changed. Review the current proposal before submitting.")
         content = self.services.workbench.read_external_report(current.page_id)
+        after = self.services.workbench.read_item(current.page_id)
+        if not current.revision or after.page_version_ref != current.page_version_ref:
+            logger.info("External report version changed or is unavailable: title=%r; awaiting a fresh read.", current.title)
+            return None
         if not content.strip():
             raise ExternalReportError("Add your completed report and evidence under the External report heading, then run process-workbench.")
     except ExternalReportError as error:
@@ -75,7 +79,12 @@ async def receive_delivery(self, key: str, source: SourceMaterial, item: Workben
     """Save the submitted snapshot and its resulting Workbench state for acceptance."""
     logger.info("Receiving externally completed work: title=%r.", item.title)
     await queue_feedback(self, item, source)
-    current = self.save_result(source, item, result)
+    from assistant.components.coordination.resolver import VersionConflict
+    from assistant.workflows.steps.resolution import PendingWork
+    try:
+        current = self.save_result(source, item, result)
+    except VersionConflict as exc:
+        return await self.open_resolution(key, source, PendingWork(origin=item, result=result), str(exc))
     await self.save_checkpoint(key, source, current)
     logger.info("External result received for review: title=%r.", current.title)
     return current.url

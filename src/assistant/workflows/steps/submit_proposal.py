@@ -23,6 +23,8 @@ from assistant.components.coordination.proposer.models import Proposal
 from assistant.components.data.workbench.models import WorkbenchItem
 from assistant.runtime.records import digest
 from assistant.runtime.agent_context import use_instructions
+from assistant.components.coordination.resolver import DestinationUnavailable, TargetChanged, VersionConflict, source_is_current
+from assistant.workflows.steps.resolution import PendingWork, draft_current
 from logger import get_logger, trace_call
 
 if TYPE_CHECKING:
@@ -53,37 +55,87 @@ async def submit_proposal(self: WorkbenchWorkflows, key: str, source: SourceMate
     supports_archive = source.kind in {"inbox", "notero", "simpread"}
     propose = not supports_archive or decision.worth_proposing or any(h.workbench_url for h in source.history)
     if supports_archive and decision.worth_archiving:
-        commission = await self.commission_source(source)
-        archives = []
-        for position, assignment in enumerate(commission.artifacts):
-            work = await self.write_manuscript(source, assignment)
-            if work.evidence_level == "metadata":
-                decision.limitations.append(work.summary)
-                propose = True
-                continue
-            publication = digest(f"{source.kind}:{source.page_id}:{source.fingerprint}:{position}:{work.kind}")
-            archives.append(self.publish_manuscript(source, work, publication))
-        if archives:
-            archives.sort(key=lambda entry: entry.destination != "papers")
-            source = source.model_copy(update={"archive": archives[0], "additional_archives": archives[1:]})
-        source = source.model_copy(update={"organization": decision.model_dump_json()})
+        try:
+            commission = await self.commission_source(source)
+        except VersionConflict:
+            latest = self.read_source(source)
+            return await draft_current(self, key, latest)
+        return await complete_archives(self, key, source, PendingWork(remaining=commission.artifacts, propose=propose))
+    return await finish_intake(self, key, source, propose)
+
+
+async def complete_archives(self, key, source, pending, *, refresh=False):
+    """Resume at the first unpublished work and keep earlier archive receipts."""
+    archives = list(pending.archives)
+    assignments = ([pending.work] if pending.work else []) + pending.remaining
+    propose = pending.propose
+    for offset, assignment in enumerate(assignments):
+        position = pending.position + offset
+        if refresh and offset == 0:
+            assignment = assignment.model_copy(update={"target_revision": "", "target_version": None})
+        if pending.work and offset == 0 and not refresh:
+            work = pending.work
+        else:
+            try:
+                work = await self.write_manuscript(source, assignment)
+            except DestinationUnavailable as exc:
+                retained = PendingWork(work=assignment, remaining=assignments[offset+1:], archives=archives,
+                                       position=position, propose=propose, needs_destination=True)
+                return await self.open_resolution(key, source, retained, str(exc))
+            except VersionConflict as exc:
+                latest = self.read_source(source)
+                retained = PendingWork(work=assignment, remaining=assignments[offset+1:], archives=archives,
+                                       position=position, propose=propose)
+                if refresh:
+                    return await self.open_resolution(key, latest, retained, str(exc))
+                decision = await self.resolve_source_change(latest, assignment)
+                if decision.action == "ask":
+                    return await self.open_resolution(key, latest, retained, decision.reason)
+                if decision.action == "new_proposal":
+                    latest.organization = decision.reason
+                    if archives:
+                        latest.archive, *latest.additional_archives = archives
+                    return await draft_current(self, key, latest)
+                return await complete_archives(self, key, latest, retained, refresh=True)
+        if work.evidence_level == "metadata":
+            propose = True
+            continue
+        publication = (pending.publication if offset == 0 else "") or digest(
+            f"{source.kind}:{source.page_id}:{source.fingerprint}:{position}:{work.kind}")
+        continuation = PendingWork(work=work, remaining=assignments[offset+1:], archives=archives,
+                                   position=position, publication=publication, propose=propose)
+        try:
+            receipt = self.publish_manuscript(source, work, publication)
+        except VersionConflict as exc:
+            logger.info("Resolving a publication change for %s: %s", source.title, type(exc).__name__)
+            latest = self.read_source(source)
+            latest.organization = source.organization
+            continuation.needs_destination = isinstance(exc, DestinationUnavailable)
+            if refresh or continuation.needs_destination:
+                return await self.open_resolution(key, latest, continuation, str(exc))
+            if not isinstance(exc, TargetChanged):
+                decision = await self.resolve_source_change(latest, work)
+                if decision.action == "ask":
+                    return await self.open_resolution(key, latest, continuation, decision.reason)
+                if decision.action == "new_proposal":
+                    latest.organization = decision.reason + "\nExisting manuscript:\n" + work.content
+                    if archives:
+                        latest.archive, *latest.additional_archives = archives
+                    return await draft_current(self, key, latest)
+            return await complete_archives(self, key, latest, continuation, refresh=True)
+        archives.append(receipt)
+    if archives:
+        archives.sort(key=lambda entry: entry.destination != "papers")
+        source = source.model_copy(update={"archive": archives[0], "additional_archives": archives[1:]})
+    return await finish_intake(self, key, source, propose)
+
+
+async def finish_intake(self, key, source, propose):
     if not propose:
         self.acknowledge(source)
-        logger.info("Input finished: title=%r outcome=%s.", source.title,
-                    source.archive.destination if source.archive else "no action")
+        logger.info("Input finished: title=%r.", source.title)
         return source.archive.url if source.archive else None
-    context = self.recall_memory("proposer")
-    proposal = await self.draft(source, context["instructions"])
-    proposal = await self.select_action(source, proposal)
-    item = self.publish_proposal(source, proposal)
-    await self.save_checkpoint(key, source, item)
-    self.acknowledge(source)
-    logger.info(
-        'Proposal intake completed: title=%r status=%s; waiting for human %s.',
-        item.title, item.status, "input" if item.needs_input else "approval",
-        extra={"details": {'source_page': source.page_id, 'workbench': item.url}},
-    )
-    return item.url
+    return await draft_current(self, key, source)
 
 
 @DBOS.step(name="ProposalWorkflows.organize_source")
@@ -97,6 +149,8 @@ async def organize_source(self: WorkbenchWorkflows, source: SourceMaterial, inst
     Returns:
         The same source with a derived interpretation for Proposer.
     """
+    if not source_is_current(self, source):
+        source = self.read_current_source(source)
     with use_instructions(instructions):
         interpretation = await self.services.organizer.organize(source)
     return source.model_copy(update={"organization": interpretation.model_dump_json()})
@@ -137,6 +191,8 @@ async def draft(self: WorkbenchWorkflows, source: SourceMaterial, instructions: 
         source.version,
         extra={"details": {'page': source.page_id}},
     )
+    if not source_is_current(self, source):
+        raise VersionConflict(f"Source changed before proposal drafting: {source.title}")
     with use_instructions(instructions):
         proposal = await self.services.proposer.draft(source)
     if source.history:
@@ -171,6 +227,8 @@ def publish_proposal(self: WorkbenchWorkflows, source: SourceMaterial, proposal:
         proposal.version,
         extra={"details": {'source_page': source.page_id}},
     )
+    if not source_is_current(self, source):
+        raise VersionConflict(f"Source changed before proposal publication: {source.title}")
     # Every changed input is a fresh proposal; previous work remains history.
     item = self.services.workbench.submit(source, proposal, DBOS.workflow_id)
     item.proposal = proposal
@@ -228,6 +286,7 @@ def acknowledge(self: WorkbenchWorkflows, source: SourceMaterial) -> None:
         # The acknowledgement itself can advance Notion's last_edited_time.
         confirmed = source.model_copy(update={"revision": revision})
         self.index.record_acknowledgement(source.intake_snapshot, confirmed.intake_snapshot)
+        self.index.record_acknowledgement(source.page_version_ref.identifier, confirmed.page_version_ref.identifier)
 
 
 @DBOS.step(name="ProposalWorkflows.read_source")

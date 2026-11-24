@@ -6,6 +6,8 @@ instructions and existing destination. Publisher returns a verified archive link
 
 from __future__ import annotations
 
+from assistant.components.data.version import PageVersion
+from assistant.components.coordination.resolver import VersionConflict, source_is_current
 import asyncio
 from urllib.parse import urlsplit
 from dbos import DBOS
@@ -21,6 +23,8 @@ from logger import trace_call
 @DBOS.step(name="ProposalWorkflows.commission_source")
 @trace_call("step", "commission_source")
 async def commission_source(self, source: SourceMaterial):
+    if not source_is_current(self, source):
+        raise VersionConflict(f"Source changed before commissioning: {source.title}")
     return await self.services.curator.commission(source)
 
 
@@ -36,6 +40,8 @@ async def author(services, source: SourceMaterial, assignment: RetainedArtifact,
                                          assignment.kind)
         assignment = assignment.model_copy(update={
             "target_page_id": target["ref"],
+            "target_version": (getattr(assignment, "target_version", None) or
+                               (PageVersion.model_validate(target["version"]) if target.get("version") else None)),
             "target_revision": assignment.target_revision or target["updated"],
         })
     if assignment.target_idea_page_id and not approved:
@@ -66,14 +72,18 @@ async def author(services, source: SourceMaterial, assignment: RetainedArtifact,
 @trace_call("step", "write_manuscript")
 async def write_manuscript(self, source: SourceMaterial, assignment: RetainedArtifact,
                            item: WorkbenchItem | None = None, approved: bool = False):
+    if item:
+        self.check_authorization(source, item)
+    elif not source_is_current(self, source):
+        raise VersionConflict(f"Source changed before writing: {source.title}")
     return await author(self.services, source, assignment, item, approved=approved)
 
 
 @DBOS.step(name="ProposalWorkflows.publish_manuscript")
 @trace_call("step", "publish_manuscript")
 def publish_manuscript(self, source: SourceMaterial, work: RetainedArtifact, key: str) -> SourceArchive:
-    if self.read_current_source(source).fingerprint != source.fingerprint:
-        raise ValueError(f"Source changed before publication: {source.title}")
+    if not source_is_current(self, source):
+        raise VersionConflict(f"Source changed before publication: {source.title}")
     receipt = self.services.publisher.publish(source, None, work, key)
     return SourceArchive(url=receipt.url, destination="papers" if work.kind == "paper" else "knowledge",
                          evidence_level=work.evidence_level, summary=work.summary)

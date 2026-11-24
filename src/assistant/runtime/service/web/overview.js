@@ -16,6 +16,16 @@ import {
 
 async function refreshDashboard() {
   const data = await api('/panel/overview');
+  const decisions = data.resolutions || [];
+  const resolutionList = $('resolution-list');
+  resolutionList.hidden = decisions.length === 0;
+  resolutionList.replaceChildren(el('h3', '待裁决'), ...decisions.map(item => {
+    const link = el('a', item.title, 'record-link');
+    link.href = 'https://www.notion.so/' + encodeURIComponent(item.page_id.replaceAll('-', ''));
+    const row = el('p');
+    row.append(link);
+    return row;
+  }));
   const counts = data.recent.counts;
   const states = data.states;
   $('count-all').textContent = Object.values(counts).reduce((a, b) => a + b, 0);

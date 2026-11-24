@@ -7,6 +7,8 @@ from html import escape
 from urllib.parse import urlsplit
 
 from notion_client import Client
+from assistant.components.data.version import PageVersion
+from assistant.components.coordination.resolver import DestinationUnavailable, TargetChanged
 
 from assistant.components.recommendations.discovery.identity import candidate_identity
 from assistant.components.recommendations.discovery.models import PaperCandidate
@@ -62,12 +64,13 @@ class BriefPublisher(BriefPublisherProtocol):
         """
         self.settings = SourceCollectionSettings.model_validate(options)
         self.catalog = RecommendationTags(options)
+        self.record_maintenance = None
         self.logger = get_logger("plugins.data.publisher.notion.briefs")
 
     @trace_call("component", "publisher.edit_page")
     def publish(self, capture: ReadingMaterial, brief: ReadingBrief, *, artifact_key: str | None = None,
                 mark_notero: bool = True, target_page_id: str | None = None,
-                contribution: str = "work", edition: str | None = None, target_revision: str = "") -> BriefPublicationReceipt:
+                contribution: str = "work", edition: str | None = None, target_revision: str = "", target_version: PageVersion | None = None) -> BriefPublicationReceipt:
         """Create or replace only the assistant-owned brief section.
 
         Args:
@@ -96,7 +99,7 @@ class BriefPublisher(BriefPublisherProtocol):
             section = f"{heading}\n\n{brief.content}\n\n[Source]({capture.url})\n\n{details}"
         # Source identity locates the page; the receipt identifies this exact
         # source version and report. Neither depends on Notion's Markdown export.
-        publication_key = "brief:" + hashlib.sha256(section.encode()).hexdigest()
+        publication_key = "brief:" + (edition or capture.fingerprint)
         self.logger.info(
             'kind=script provider=notion Publishing organized capture: title=%r destination=%s evidence=%s.',
             brief.title,
@@ -144,8 +147,10 @@ class BriefPublisher(BriefPublisherProtocol):
                                     insert["content"] = "\n\n## Research discussion\n\n" + section
                             client.pages.update_markdown(page_id=page_id, type="insert_content", insert_content=insert)
                     elif not marker or marker not in body:
-                        if target_revision and existing["last_edited_time"] != target_revision:
-                            raise ValueError(f"Writing target changed since the manuscript was prepared: {brief.title}")
+                        changed = (PageVersion.from_notion(existing, "Version") != target_version if target_version
+                                   else target_revision and existing["last_edited_time"] != target_revision)
+                        if changed:
+                            raise TargetChanged(f"Writing target changed since the manuscript was prepared: {brief.title}")
                         self._update_brief(client, page_id, body, section)
             else:
                 if contribution == "discussion":
@@ -210,9 +215,15 @@ class BriefPublisher(BriefPublisherProtocol):
             if mark_notero and capture.kind == "notero" and brief.destination == "papers" and not artifact_key:
                 # Confirm the destination first, including on publication retries.
                 self.logger.info('Marking Notero entry as published to Papers: title=%r.', capture.title)
-                client.pages.update(page_id=capture.page_id,
-                                    properties={"Agent In Papers": {"checkbox": True}})
                 source = client.pages.retrieve(page_id=capture.page_id)
+                if not source["properties"]["Agent In Papers"]["checkbox"]:
+                    updated = client.pages.update(page_id=capture.page_id,
+                                                 properties={"Agent In Papers": {"checkbox": True}})
+                    if self.record_maintenance:
+                        from assistant.components.data.version import PageVersion
+                        self.record_maintenance(PageVersion.from_notion(source, "Agent Version"),
+                                                PageVersion.from_notion(updated, "Agent Version"))
+                    source = client.pages.retrieve(page_id=capture.page_id)
                 if not source["properties"]["Agent In Papers"]["checkbox"]:
                     raise ValueError(f"Notero Papers flag readback failed: {capture.page_id}")
                 self.logger.info('Notero Papers flag verified: title=%r.', capture.title)
@@ -297,10 +308,16 @@ class BriefPublisher(BriefPublisherProtocol):
         if destination == "knowledge" and artifact_key:
             page_filter = {"or": [page_filter, {"property": "Archive Key", "rich_text": {"equals": artifact_key}}]}
         if target_page_id:
-            target = client.pages.retrieve(page_id=target_page_id)
+            from notion_client.errors import APIResponseError
+            try:
+                target = client.pages.retrieve(page_id=target_page_id)
+            except APIResponseError as exc:
+                if exc.status == 404:
+                    raise DestinationUnavailable(f"Writing target is unavailable: {title}") from exc
+                raise
             parent = target.get("parent", {}).get("data_source_id", "").replace("-", "")
             if target.get("in_trash") or target.get("archived") or parent != data_source_id.replace("-", ""):
-                raise ValueError(f"The destination for {title} has moved or was archived")
+                raise DestinationUnavailable(f"The destination for {title} has moved or was archived")
             if destination == "papers":
                 fragments = target["properties"].get("Paper Key", {}).get("rich_text", [])
                 existing_key = "".join(part["plain_text"] for part in fragments)

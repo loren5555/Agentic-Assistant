@@ -1,5 +1,6 @@
 """Material submitted for interpretation and proposal drafting."""
 
+from assistant.components.data.version import PageVersion
 from typing import Literal
 import hashlib
 import json
@@ -73,22 +74,19 @@ class SourceMaterial(BaseModel):
     additional_archives: list[SourceArchive] = Field(default_factory=list, exclude_if=lambda v: not v)
 
     @property
+    def page_version_ref(self) -> PageVersion:
+        return PageVersion(page_id=self.page_id, page_name=self.title, last_modified_time=self.revision, page_version=self.version)
+
+    @property
     def intake_snapshot(self) -> str:
         """Identify a proposal input by its origin, semantic version and edit time."""
-        # Pool refreshes and preference edits also advance Notion edit time.
-        revision = self.fingerprint if self.kind == "pool" else self.revision
-        identity = [self.kind, self.page_id, self.version, revision]
+        identity = [self.kind, self.page_id, self.version, self.revision]
         return "snapshot:" + hashlib.sha256(json.dumps(identity).encode()).hexdigest()
 
     @property
     def fingerprint(self) -> str:
-        """Identify effective input independently of storage bookkeeping.
-
-        Returns:
-            Digest covering source content, feedback and semantic version.
-        """
-        content = self.model_dump(exclude={"revision", "organization", "archive", "additional_archives"})
-        return hashlib.sha256(json.dumps(content, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        """Identify the stored source version without inspecting its body."""
+        return self.page_version_ref.identifier
 
     @property
     def context_content(self) -> str:

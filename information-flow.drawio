@@ -547,6 +547,14 @@
                         </Array>
                     </mxGeometry>
                 </mxCell>
+                <mxCell id="changed-dependency" parent="1" value="Updated source, approval or destination" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1"><mxGeometry x="340" y="2130" width="245" height="55" as="geometry"/></mxCell>
+                <mxCell id="resolver" parent="1" value="Resolver" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1"><mxGeometry x="800" y="2130" width="245" height="55" as="geometry"/></mxCell>
+                <mxCell id="resume-owner" parent="1" value="Continue with the retained work" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1"><mxGeometry x="1320" y="2070" width="245" height="55" as="geometry"/></mxCell>
+                <mxCell id="resolution-card" parent="1" value="Workbench · Needs Resolution" style="rounded=1;whiteSpace=wrap;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;" vertex="1"><mxGeometry x="1320" y="2200" width="245" height="55" as="geometry"/></mxCell>
+                <mxCell id="resolution-link-0" parent="1" source="changed-dependency" target="resolver" edge="1" value="Check version" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>
+                <mxCell id="resolution-link-1" parent="1" source="resolver" target="resume-owner" edge="1" value="Resume or revise" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>
+                <mxCell id="resolution-link-2" parent="1" source="resolver" target="resolution-card" edge="1" value="Request a decision" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>
+                <mxCell id="resolution-link-3" parent="1" source="resolution-card" target="resume-owner" edge="1" value="Resolve" style="edgeStyle=orthogonalEdgeStyle;endArrow=block;"><mxGeometry relative="1" as="geometry"/></mxCell>
             </root>
         </mxGraphModel>
     </diagram>

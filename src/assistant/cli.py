@@ -99,6 +99,7 @@ Example:
             "proposals; other accepted results are curated and published."
         ),
         "epilog": """Transitions:
+  Needs Resolution: choose Resolve, optionally adding Human Instruction, or Rejected to stop.
   Needs Input: wait for an answer; submitted answers return to the source first.
   Open / Approved retention: Curator and Publisher store the reviewed Spark or Idea.
   Open / Submit External Result: receive the External report for a report-capable action and await result review.
@@ -378,7 +379,7 @@ Use run process-workbench for newly recorded human decisions, not resume.""",
             "This command modifies database structure; it is not a connection-only check."
         ),
         epilog="""Schema additions:
-  Workbench: add Finished, Superseded and Needs Input to Status.
+  Workbench: add Finished, Superseded, Needs Input and Needs Resolution to Status, and Resolve to Human Review.
   Workbench: add Proposal Version / Source Version numbers, Publication Key,
     Source Kind, Selected Action and Execution Error text properties.
   Knowledge / Ideas / Research Interests: add Archive Key when configured.

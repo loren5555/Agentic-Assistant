@@ -16,6 +16,7 @@ from time import monotonic
 
 from pydantic import BaseModel, Field
 
+from assistant.components.coordination.resolver import VersionConflict
 from assistant.components.execution.task_worker.models import TaskRequest, TaskResult
 from assistant.runtime.records import digest
 from assistant.runtime.agent_context import writing_guidance
@@ -44,16 +45,23 @@ class ExperimentWorker:
         if plan is None:
             raise ValueError("A qualified experiment plan is required")
         scope = {"workbench": task.workbench_url, "version": task.proposal.version,
-                 "source": task.source.fingerprint, "plan": plan.model_dump(),
+                 "source": task.proposal.source_fingerprint or task.source.fingerprint, "plan": plan.model_dump(),
                  "action": task.proposal.action, "instruction": task.instruction}
         identity = digest(json.dumps(scope, ensure_ascii=False, sort_keys=True))
         run = self.directory / identity
         workspace = run / "work"
-        workspace.mkdir(parents=True, exist_ok=True)
         receipt = run / "result.json"
         if receipt.exists():
             self.logger.info("Reusing completed experiment: title=%r.", plan.title)
             return TaskResult.model_validate_json(receipt.read_bytes())
+        try:
+            run.mkdir(parents=True, exist_ok=False)
+        except FileExistsError:
+            if receipt.exists():
+                return TaskResult.model_validate_json(receipt.read_bytes())
+            raise VersionConflict(f"Experiment already started without a confirmed result. Inspect {workspace}.") from None
+        workspace.mkdir()
+        (run / "approval.json").write_text(json.dumps(scope, ensure_ascii=False), encoding="utf-8")
         prompt = (
             "Carry out the human-approved experiment in the JSON below using your native tools. "
             "Keep code, logs and measurements in the current workspace. Inspect any existing outputs "
@@ -70,10 +78,12 @@ class ExperimentWorker:
         self.logger.info("kind=agent provider=codex Starting approved experiment: title=%r.", plan.title)
         try:
             result = await self._run(prompt, workspace)
-        except (Exception, asyncio.CancelledError):
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
             self.logger.warning("Codex experiment interrupted: title=%r elapsed=%.1fs. Artifacts: %s",
                                 plan.title, monotonic() - started, workspace)
-            raise
+            raise VersionConflict(f"Confirm the interrupted experiment in {workspace} before starting more work.") from exc
         result.content += f"\n\nExperiment workspace: {workspace}"
         pending = run / "result.tmp"
         pending.write_text(result.model_dump_json(), encoding="utf-8")

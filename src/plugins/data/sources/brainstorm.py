@@ -51,6 +51,9 @@ class BrainstormProcessor:
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT OR IGNORE INTO candidates VALUES (?,?,0)", (source.page_id, source.model_dump_json()))
 
+    def read_version(self, source: SourceMaterial):
+        return self.read(source).page_version_ref
+
     def read(self, source: SourceMaterial) -> SourceMaterial:
         with closing(sqlite3.connect(self.path)) as db:
             row = db.execute("SELECT source FROM candidates WHERE id=?", (source.page_id,)).fetchone()

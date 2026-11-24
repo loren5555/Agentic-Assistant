@@ -23,6 +23,7 @@ from assistant.workflows.tasks import organize_papers as papers_task, organize_a
 from assistant.workflows.tasks import propose_tasks as proposal_task, process_workbench as workbench_task
 from assistant.workflows.tasks import reconcile_feedback as reconciliation_task, process_signals as signal_task
 from assistant.workflows.tasks.recommend_papers import RecommendationWorkflows
+from assistant.workflows.steps import resolution
 from logger import get_logger
 
 
@@ -94,6 +95,14 @@ class WorkbenchWorkflows(DBOSConfiguredInstance):
     read_current_source = proposal_steps.read_current_source
     draft = proposal_steps.draft
     commission_source = authoring.commission_source
+    apply_resolution = resolution.apply_resolution
+    inspect_old_intake = resolution.inspect_old_intake
+    publish_retained_intake = resolution.publish_retained_intake
+    source_matches = resolution.source_matches
+    resolve_source_change = resolution.resolve_source_change
+    open_resolution = resolution.open_resolution
+    retire_origin = resolution.retire_origin
+    finish_resolution = resolution.finish_resolution
     write_manuscript = authoring.write_manuscript
     publish_manuscript = authoring.publish_manuscript
     brief_source = proposal_steps.brief_source
@@ -151,8 +160,8 @@ class Application:
         # New workflow semantics must never replay v0.1 checkpoints in place.
         # The old runtime remains available to the immutable v0.1 release.
         directory = Path(settings.runtime.directory).resolve() / "v2"
-        self.services = Services(settings)
         index = WorkIndex(directory / "index.sqlite")
+        self.services = Services(settings, index)
         proposals = WorkbenchWorkflows(self.services, index, directory)
         research = RecommendationWorkflows(self.services, index, directory, settings.runtime.recommendation_maxima)
         self.tasks = TaskWorkflows(self.services, proposals, research, index, settings.runtime)

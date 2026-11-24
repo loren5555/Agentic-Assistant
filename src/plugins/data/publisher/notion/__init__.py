@@ -58,7 +58,7 @@ class InformationPublisher:
         metadata["Source Type"] = {"notero": "Zotero", "simpread": "SimpRead"}.get(source.kind, source.kind.title())
         material = ReadingMaterial(kind=source.kind if source.kind in {"notero", "simpread"} else "inbox",
             page_id=source.page_id, url=source.url, title=source.title if primary else artifact.title,
-            text=source.text, metadata=metadata, revision=source.revision,
+            text=source.text, metadata=metadata, revision=source.revision, version=source.version,
             full_text_verified=source.full_text_verified and (artifact.kind != "paper" or same_paper))
         return material, primary
 
@@ -95,7 +95,8 @@ class InformationPublisher:
                 evidence_level=artifact.evidence_level or "notes", reading=artifact.reading or PaperReadingMetadata())
             receipt = self.papers.publish(material, brief, artifact_key=None if primary else key,
                 mark_notero=item is not None and primary, target_page_id=artifact.target_page_id,
-                contribution=artifact.contribution, edition=key, target_revision=artifact.target_revision)
+                contribution=artifact.contribution, edition=key, target_revision=artifact.target_revision,
+                target_version=getattr(artifact, "target_version", None))
             result = PublicationReceipt(key=key, url=receipt.url)
         else:
             if item is None:
