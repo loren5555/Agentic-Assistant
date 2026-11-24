@@ -72,6 +72,8 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
     collection_brief = collection_steps.collection_brief
     read_pool = collection_steps.read_pool
     collect = collection_steps.collect
+    pool_catalog = collection_steps.pool_catalog
+    prepare_candidate = collection_steps.prepare_candidate
     prepare_pool_display = collection_steps.prepare_pool_display
     save_directions = collection_steps.save_directions
     collect_research = newspaper_tasks.collect_research

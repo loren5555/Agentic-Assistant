@@ -85,28 +85,48 @@ async def collect(self, request: CollectionRequest) -> CollectionResult:
     return result
 
 
-@DBOS.step(name="ResearchWorkflows.prepare_pool_display")
-@trace_call("step", "prepare_pool_display")
+@DBOS.step(name="ResearchWorkflows.pool_catalog")
+def pool_catalog(self):
+    return self.services.recommendation_tags.catalog()
+
+
+@DBOS.step(name="ResearchWorkflows.prepare_candidate")
+@trace_call("step", "prepare_candidate")
+async def prepare_candidate(self, candidate, catalog):
+    """Checkpoint one Chinese display entry independently of its siblings."""
+    self.logger.info("Preparing Pool candidate: %s.", candidate.title)
+    translated = await self.services.recommender.translate_pool([candidate], catalog)
+    if len(translated.items) != 1 or translated.items[0].id != candidate.id:
+        raise ValueError("Pool translation returned an unexpected candidate identity")
+    display = translated.items[0]
+    directions, = self.services.recommendation_tags.resolve_batch([display.directions])
+    self.logger.info("Prepared Pool candidate: %s.", candidate.title)
+    return candidate.model_copy(update={
+        "display_title": display.display_title, "summary": display.summary,
+        "topics": candidate.topics or display.topics, "direction_ids": directions,
+        "discovery_reason": display.discovery_reason,
+    })
+
+
 async def prepare_pool_display(self, result: CollectionResult) -> CollectionResult:
-    """Translate API metadata for Pool without replacing paper titles or evidence."""
     pending = result.discovery.candidates
     if not pending:
         return result
-    self.logger.info("Preparing Pool summaries and matching research directions: candidates=%d.", len(pending))
-    catalog = self.services.recommendation_tags
-    translations = await self.services.recommender.translate_pool(pending, catalog.catalog())
-    mapped = {item.id: item for item in translations.items}
-    if len(mapped) != len(translations.items) or set(mapped) != {candidate.id for candidate in pending}:
-        raise ValueError("Pool translation did not preserve all candidate identities")
-    assignments = catalog.resolve_batch([mapped[candidate.id].directions for candidate in pending])
-    for candidate, direction_ids in zip(pending, assignments, strict=True):
-        display = mapped[candidate.id]
-        candidate.display_title = display.display_title
-        candidate.summary = display.summary
-        candidate.topics = candidate.topics or display.topics
-        candidate.direction_ids = direction_ids
-        candidate.discovery_reason = display.discovery_reason
-    self.logger.info("Pool summaries prepared: candidates=%d classified=%d.", len(pending), sum(bool(ids) for ids in assignments))
+    catalog = self.pool_catalog()
+    ready = []
+    timeouts = 0
+    for candidate in pending:
+        try:
+            ready.append(await self.prepare_candidate(candidate, catalog))
+        except Exception as exc:
+            timeouts += isinstance(exc, TimeoutError)
+            reason = f"{type(exc).__name__}: {candidate.title}"
+            result.discovery.source_failures[f"display:{candidate.id}"] = reason
+            self.logger.warning("Pool preparation failed for %s (%s).", candidate.title, type(exc).__name__)
+    summary = f"Pool preparation: discovered={len(pending)} prepared={len(ready)} timed_out={timeouts}."
+    result.discovery.notes.append(summary)
+    self.logger.info(summary)
+    result.discovery.candidates = ready
     return result
 
 

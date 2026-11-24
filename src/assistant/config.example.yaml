@@ -84,6 +84,7 @@ local:
   investigator_effort: high
   investigator_timeout_seconds: 300
   writer_model: openai-codex:gpt-6.1-sol
+  pool_candidate_timeout_seconds: 180
   recommendation_model: openai-codex:gpt-6-astra
   writer_effort: medium
 

@@ -74,4 +74,5 @@ class LocalSettings(BaseModel):
     brief_timeout_seconds: float = 180
 
     recommendation_model: str | None = None
+    pool_candidate_timeout_seconds: float = 180
     recommendation_timeout_seconds: float = 180

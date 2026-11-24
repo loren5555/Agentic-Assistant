@@ -29,7 +29,10 @@ async def collect_research(self, day: str, mode: str):
 @trace_call("workflow", "store_collection")
 async def store_collection(self, discovery, day: str):
     """Merge one acquired batch even when today's edition is already published."""
-    self.refresh_pool(discovery.candidates, day)
+    entries = self.refresh_pool(discovery.candidates, day)
+    retained = {entry.candidate.id for entry in entries}
+    from assistant.components.recommendations.discovery.identity import candidate_identity
+    return sum(candidate_identity(candidate) in retained for candidate in discovery.candidates)
 
 
 @DBOS.workflow(name="ResearchWorkflows.daily_newspaper")
@@ -68,7 +71,10 @@ async def daily_newspaper(self, day: str, mode: str = "auto"):
         )
         discovery.process = getattr(error, "process", None)
     if discovery.candidates:
-        await invoke(f"pool:collection-v1:{mode}:{period}", self.store_collection, discovery, day)
+        stored = await invoke(f"pool:collection-v1:{mode}:{period}", self.store_collection, discovery, day)
+        if stored is not None:
+            discovery.notes.append(f"Prepared candidates retained in Pool: {stored}.")
+            self.logger.info("Prepared candidates retained in Pool: %d.", stored)
     policy = self.settings.model_dump_json()
     policy_key = hashlib.sha256(policy.encode()).hexdigest()[:12]
     result = await invoke(
