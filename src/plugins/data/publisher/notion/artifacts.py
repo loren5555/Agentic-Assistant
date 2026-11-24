@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 
-from notion_client import Client
+from plugins._shared.notion.client import Client
 
 from assistant.components.data.publisher.models import PublicationReceipt
 from assistant.components.data.publisher.protocol import ArtifactPublisherProtocol

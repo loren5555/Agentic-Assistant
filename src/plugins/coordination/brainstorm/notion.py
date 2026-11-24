@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 import sqlite3
 
-from notion_client import Client
+from plugins._shared.notion.client import Client
 from notion_client.errors import APIErrorCode, APIResponseError
 
 from assistant.components.coordination.brainstorm.models import BrainstormContext, BrainstormMode, ResearchNote

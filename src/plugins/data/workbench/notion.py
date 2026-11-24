@@ -4,7 +4,7 @@ from collections.abc import Mapping
 import hashlib
 import re
 
-from notion_client import Client
+from plugins._shared.notion.client import Client
 
 from assistant.components.coordination.curator.models import CurationDecision, RetainedArtifact
 from assistant.components.coordination.router.actions import supports_external_report

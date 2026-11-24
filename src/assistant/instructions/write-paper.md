@@ -8,8 +8,7 @@ For a paper reading note, use Main Contribution, Motivation, Method, Results and
 navigation. Within Method trace the inputs, assumptions, key operation and output. Use an equation
 or worked example when it makes the mechanism understandable. For theoretical work explain the
 assumptions, theorem and proof idea; for a survey explain the organizing distinctions and open
-questions. In Results connect the conclusion to its comparator, conditions and evidence. A note
-based on an abstract should explicitly identify that scope and leave unsupported detail for later.
+questions. In Results connect the conclusion to its comparator, conditions and evidence. A discussion based on an abstract should answer a narrow supported question and identify its scope. A full reading note requires enough method and results material to explain the paper independently.
 
 For a discussion contribution, write just the new finding, the specific evidence, its limitations
 and what it changes for the reader. Publisher places this text in Discussion. Keep author claims

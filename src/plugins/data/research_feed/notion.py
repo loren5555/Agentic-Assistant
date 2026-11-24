@@ -4,9 +4,8 @@ from collections.abc import Mapping
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import hashlib
-import re
 
-from notion_client import Client
+from plugins._shared.notion.client import Client
 
 from assistant.components.recommendations.discovery.identity import candidate_identity
 from assistant.components.recommendations.discovery.models import PaperCandidate, ResearchInterest
@@ -133,53 +132,9 @@ class ResearchFeed:
             extra={"details": {'candidate': candidate.id}},
         )
 
-        sections = [f"> {assessment.reason}"]
-        if evidence.summary:
-            sections.append(f"## Reader synopsis (model-generated)\n\n{evidence.summary}")
-        figure = getattr(evidence, "figure", None)
-        if candidate.kind == "Paper" and figure and figure.caption.strip() and all(
-            re.fullmatch(r"https://[A-Za-z0-9.-]+/[^\s()<>]+", url)
-            for url in (figure.image_url, figure.source_url)
-        ):
-            caption = " ".join(figure.caption.split()).replace("[", "(").replace("]", ")")
-            sections.extend([f"![{caption}]({figure.image_url})", f"[Figure source]({figure.source_url})"])
-        for heading, points in (
-            ("Author claims", assessment.author_claims),
-            ("Experimental support", assessment.experimental_support),
-            ("Agent inference", assessment.agent_inference),
-        ):
-            if points:
-                sections.append(f"## {heading}\n\n" + "\n".join(f"- {point}" for point in points))
-        if assessment.credibility:
-            sections.append(f"## Credibility assessment\n\n{assessment.credibility}")
-        if assessment.novelty:
-            sections.append(f"## Substantive contribution\n\n{assessment.novelty}")
-        if assessment.concerns:
-            sections.append("## Uncertainties and concerns\n\n" + "\n".join(f"- {point}" for point in assessment.concerns))
-        if assessment.review_consensus:
-            sections.append("## Public review assessment\n\n" + assessment.review_consensus)
-        if assessment.author_response:
-            sections.append("## Author responses\n\n" + assessment.author_response)
-        if assessment.unresolved_review_issues:
-            sections.append("## Unresolved review issues\n\n" + "\n".join(f"- {point}" for point in assessment.unresolved_review_issues))
-        if evidence.discussions:
-            sections.append("## Public discussion sources\n\n" + "\n".join(
-                f"- {note.role}: {note.url}" for note in evidence.discussions))
-        if evidence.discussion_limitations:
-            sections.append("## Discussion access limits\n\n" + "\n".join(evidence.discussion_limitations))
-        if evidence.quality.sources:
-            sections.append("## Publication and author verification\n\n" + "\n".join(evidence.quality.sources))
-        sections.extend(["---", f"[Original {candidate.kind.lower()}]({candidate.url}) · "
-                         f"[Reading source]({evidence.source_url})",
-                         f"**Reading scope** · {evidence.reading_scope}"])
-        if candidate.published_date:
-            sections.append(f"Published {candidate.published_date}")
-        sections.append(f"## Source excerpts\n\n{evidence.text}")
-        if evidence.limitations or evidence.failure:
-            limitations = [*evidence.limitations, *([evidence.failure] if evidence.failure else [])]
-            sections.append("## Reading limitations\n\n" + "\n".join(f"- {point}" for point in limitations))
-        sections.append(f"Publication key: {key}")
-        body = "\n\n".join(sections)
+        if recommendation.manuscript is None or not recommendation.manuscript.ready_to_publish:
+            raise ValueError("Research Feed publication requires a written manuscript")
+        body = recommendation.manuscript.content
         settings = self.settings
         with Client(auth=settings.token) as client:
             source = client.data_sources.retrieve(data_source_id=settings.research_feed_data_source_id)

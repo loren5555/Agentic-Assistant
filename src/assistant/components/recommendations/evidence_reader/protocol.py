@@ -16,7 +16,7 @@ from assistant.components.recommendations.evidence_reader.models import PaperEvi
 class EvidenceReaderProtocol(Protocol):
     """Retrieve primary material independently from recommendation decisions."""
 
-    async def read(self, candidate: PaperCandidate) -> PaperEvidence:
+    async def read(self, candidate: PaperCandidate, *, for_writing: bool = False) -> PaperEvidence:
         """Read available primary text.
 
         Args:

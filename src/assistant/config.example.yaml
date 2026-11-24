@@ -87,6 +87,10 @@ local:
   pool_candidate_timeout_seconds: 180
   recommendation_model: openai-codex:gpt-6-astra
   writer_effort: medium
+  feed_writer_model: openai-codex:gpt-6-luna
+  feed_writer_effort: medium
+  paper_writer_model: openai-codex:gpt-6-luna
+  paper_writer_effort: medium
 
 codex:
   router_model: gpt-6-luna

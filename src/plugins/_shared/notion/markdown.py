@@ -3,7 +3,7 @@
 import re
 from urllib.parse import urlsplit
 
-from notion_client import Client
+from plugins._shared.notion.client import Client
 from logger import get_logger
 
 logger = get_logger("plugins._shared.notion.markdown")

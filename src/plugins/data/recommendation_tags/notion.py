@@ -9,7 +9,7 @@ import hashlib
 from threading import RLock
 from unicodedata import normalize
 
-from notion_client import Client
+from plugins._shared.notion.client import Client
 
 from assistant.components.recommendations.discovery.identity import candidate_identity
 from assistant.components.recommendations.discovery.models import PaperCandidate, ResearchInterest

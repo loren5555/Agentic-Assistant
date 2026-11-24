@@ -261,6 +261,16 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
                 )
                 continue
 
+            try:
+                recommendation.evidence = await self.prepare_article(recommendation)
+                recommendation.manuscript = await self.write_feed(recommendation)
+                if not recommendation.manuscript.ready_to_publish:
+                    raise ValueError(recommendation.manuscript.missing_material or "Insufficient material for a standalone article")
+            except Exception as error:
+                counts[category] -= 1
+                report.source_failures[candidate.id] = f"Article writing failed: {type(error).__name__}: {error}"
+                self.logger.exception("Article writing failed: %s; continuing candidates.", candidate.title)
+                continue
             url = await self.publish(recommendation, day, report)
             report.published.append(url)
             if not self.demo:
@@ -421,6 +431,19 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             extra={"details": {'candidate': candidate.id}},
         )
         return url
+
+    @DBOS.step(name="ResearchWorkflows.prepare_article")
+    @trace_call("step", "prepare_article")
+    async def prepare_article(self, recommendation: Recommendation):
+        evidence = await self.services.evidence.read(recommendation.candidate, for_writing=True)
+        if not evidence.primary_source or not evidence.text.strip():
+            raise ValueError("Primary material unavailable for article writing")
+        return evidence
+
+    @DBOS.step(name="ResearchWorkflows.write_feed")
+    @trace_call("step", "write_feed")
+    async def write_feed(self, recommendation: Recommendation):
+        return await self.services.writer.write_feed(recommendation)
 
     @DBOS.step(name="ResearchWorkflows.publish")
     @trace_call("step", "publish")

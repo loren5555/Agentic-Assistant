@@ -54,7 +54,7 @@ async def author(services, source: SourceMaterial, assignment: RetainedArtifact,
                 and isinstance(link, str) and link.startswith(("https://", "http://"))
                 and link in source.context_content and (not item or item.selected_action_id == "organize_material")
                 and urlsplit(link).hostname not in {"notion.so", "www.notion.so", "app.notion.com"}):
-            evidence = await services.evidence.read(PaperCandidate(id=source.page_id, title=assignment.title, url=link))
+            evidence = await services.evidence.read(PaperCandidate(id=source.page_id, title=assignment.title, url=link), for_writing=True)
             metadata["Primary reading"] = evidence.model_dump(exclude={"process"})
         source = source.model_copy(update={"metadata": metadata})
     manuscript = await services.writer.write(source, assignment, item, target, approved=approved)

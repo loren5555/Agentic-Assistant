@@ -1,6 +1,6 @@
 """Initialize specific Notion properties with independent schema readback."""
 
-from notion_client import Client
+from plugins._shared.notion.client import Client
 
 
 def ensure_checkbox(client: Client, data_source_id: str, name: str) -> None:

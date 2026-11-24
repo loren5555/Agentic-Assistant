@@ -11,6 +11,7 @@ Responsibility:
 from assistant.components.recommendations.discovery.models import DiscoveryResult, PaperCandidate
 from assistant.components.recommendations.evidence_reader.models import PaperEvidence
 from typing import Literal
+from assistant.components.execution.writer.models import Manuscript
 from assistant.components.recommendations.tags import DirectionTag
 from pydantic import BaseModel, Field
 from assistant.runtime.records import ExecutionProcess
@@ -59,6 +60,7 @@ class Recommendation(BaseModel):
     evidence: PaperEvidence
     assessment: RecommendationAssessment
     day: str = ""
+    manuscript: Manuscript | None = None
 
 
 class RecommendationRun(BaseModel):

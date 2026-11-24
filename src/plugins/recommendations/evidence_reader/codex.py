@@ -72,7 +72,7 @@ class EvidenceReader:
         self.logger = get_logger("plugins.recommendations.evidence_reader.codex")
 
     @trace_call("component", "recommendations.read")
-    async def read(self, candidate: PaperCandidate) -> PaperEvidence:
+    async def read(self, candidate: PaperCandidate, *, for_writing: bool = False) -> PaperEvidence:
         """Return source excerpts, reader synopsis, scope and tool telemetry.
 
         Args:
@@ -92,7 +92,14 @@ class EvidenceReader:
         )
         try:
             evidence, process = await run_web_research(
-                READING_INSTRUCTIONS + "\n\n" + candidate.model_dump_json(),
+                READING_INSTRUCTIONS + (
+                    "\nPrepare detailed writing notes in summary for a standalone article. Read the "
+                    "necessary original sections. Explain prerequisites, mechanism step by step, "
+                    "a worked case, experimental comparisons and conditions. Include source URLs "
+                    "for each substantive finding. Preserve equations and implementation details "
+                    "when available. Identify the precise questions that accessible evidence can "
+                    "fully answer. Supply substantial paraphrased notes rather than a short synopsis."
+                    if for_writing else "") + "\n\n" + candidate.model_dump_json(),
                 PaperEvidence, executable=settings.executable, model=model, effort=effort,
                 timeout_seconds=settings.evidence_timeout_seconds,
             )

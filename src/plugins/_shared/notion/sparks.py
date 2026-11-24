@@ -6,7 +6,7 @@ source, either named explicitly in local configuration or discovered by title.
 
 from collections.abc import Mapping
 
-from notion_client import Client
+from plugins._shared.notion.client import Client
 
 
 def resolve_sparks(client: Client, options: Mapping[str, object], create: bool = False) -> str:

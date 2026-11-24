@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from datetime import date
 import hashlib
 
-from notion_client import Client
+from plugins._shared.notion.client import Client
 
 from assistant.components.data.discovery_pool.models import DiscoveryEntry
 from assistant.components.recommendations.discovery.identity import candidate_identity

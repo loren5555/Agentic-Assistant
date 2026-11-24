@@ -44,6 +44,7 @@ class TaskResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     content: str
+    manuscripts_written: SkipJsonSchema[bool] = False
     artifacts: list[RetainedArtifact] = Field(default_factory=list)
     plan: ExecutionPlan | None = None
     questions: list[str] = Field(default_factory=list)

@@ -7,7 +7,7 @@ from uuid import UUID
 import re
 
 from httpx import HTTPError
-from notion_client import Client
+from plugins._shared.notion.client import Client
 from notion_client.errors import NotionClientErrorBase
 from pydantic_ai.toolsets import FunctionToolset
 

@@ -9,6 +9,10 @@ from assistant.components.execution.writer.models import Manuscript
 
 
 class WriterProtocol(Protocol):
+    async def write_feed(self, recommendation) -> Manuscript:
+        """Write a self-contained selected research article from accessible evidence."""
+        ...
+
     async def write(
         self, source: SourceMaterial, assignment: RetainedArtifact, item: WorkbenchItem | None,
         target: dict | None, *, approved: bool = False,

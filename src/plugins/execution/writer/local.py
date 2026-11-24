@@ -36,6 +36,20 @@ class Writer:
                                "and uncertainty. Reading metadata belongs to a paper; copy its abstract only if supplied."
                            ))
 
+    @trace_call("component", "writer.write_feed")
+    async def write_feed(self, recommendation) -> Manuscript:
+        self.logger.info("Writing Research Feed article: %s", recommendation.candidate.title)
+        model = infer_model(str(self.options.get("feed_writer_model", "openai-codex:gpt-6-luna")))
+        agent = Agent(model, output_type=NativeOutput(Manuscript),
+                      model_settings={"openai_reasoning_effort": self.options.get("feed_writer_effort", "medium")},
+                      instructions=writing_guidance(load_instructions("write-feed")))
+        async with asyncio.timeout(self.timeout):
+            response = await agent.run(json.dumps(recommendation.model_dump(
+                exclude={"manuscript": True, "evidence": {"process"}}), ensure_ascii=False))
+        self.logger.info("Research Feed article ready: %s (%s characters)",
+                         recommendation.candidate.title, len(response.output.content))
+        return response.output
+
     @trace_call("component", "writer.write")
     async def write(self, source: SourceMaterial, assignment: RetainedArtifact,
                     item: WorkbenchItem | None, target: dict | None, *, approved: bool = False) -> Manuscript:
@@ -61,8 +75,14 @@ class Writer:
                 material.update(human_instruction=item.human_instruction, result_feedback=item.result_feedback,
                                 approved_proposal=item.proposal.model_dump(exclude={"process", "routing_process"}),
                                 accepted_result=item.result.model_dump(exclude={"process"}) if item.result else None)
+            agent = self.agent
+            if assignment.kind == "paper":
+                agent = Agent(infer_model(str(self.options.get("paper_writer_model", "openai-codex:gpt-6-luna"))),
+                              output_type=NativeOutput(Manuscript),
+                              model_settings={"openai_reasoning_effort": self.options.get("paper_writer_effort", "medium")},
+                              instructions=writing_guidance("Write the actual self-contained manuscript; ground claims in supplied evidence."))
             async with asyncio.timeout(self.timeout):
-                response = await self.agent.run(json.dumps(material, ensure_ascii=False), instructions=guidance)
+                response = await agent.run(json.dumps(material, ensure_ascii=False), instructions=guidance)
             result = response.output
             if result.evidence_level == "full_text" and not source.full_text_verified:
                 raise ValueError("Writer claimed verified full text outside the supplied reading scope")

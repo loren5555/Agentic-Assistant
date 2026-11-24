@@ -195,7 +195,7 @@ async def review_item(self: WorkbenchWorkflows, key: str, state: dict) -> str:
             return await self.open_resolution(key, source, PendingWork(origin=item, result=item.result), str(exc))
         for position, artifact in enumerate(decision.artifacts):
             identity = f"{item.page_id}:{item.proposal.version}:{item.publication_key}:{position}:{artifact.kind}"
-            approved = (retention and not item.human_instruction.strip()) or bool(item.result and item.result.artifacts)
+            approved = (retention and not item.human_instruction.strip()) or bool(item.result and getattr(item.result, "manuscripts_written", False))
             try:
                 artifact = await self.write_manuscript(source, artifact, item, approved)
             except VersionConflict as exc:
@@ -341,7 +341,7 @@ async def execute(self: WorkbenchWorkflows, task: TaskRequest, item: WorkbenchIt
         works = [await author(self.services, source, assignment, item) for assignment in commission.artifacts]
         if works:
             content = works[0].content if len(works) == 1 else commission.reason
-            result = TaskResult(content=content, artifacts=works)
+            result = TaskResult(content=content, artifacts=works, manuscripts_written=True)
         else:
             result = TaskResult(content=commission.reason, questions=[commission.reason])
     elif action == "propose_direction":

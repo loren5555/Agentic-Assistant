@@ -6,7 +6,7 @@ import hashlib
 from html import escape
 from urllib.parse import urlsplit
 
-from notion_client import Client
+from plugins._shared.notion.client import Client
 from assistant.components.data.version import PageVersion
 from assistant.components.coordination.resolver import DestinationUnavailable, TargetChanged
 

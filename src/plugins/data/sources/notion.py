@@ -10,7 +10,7 @@ Output destination:
 from collections.abc import Mapping
 import json
 
-from notion_client import Client
+from plugins._shared.notion.client import Client
 
 from assistant.components.data.sources.models import SourceHistory, SourceMaterial
 from assistant.components.data.sources.protocol import SourceProcessor

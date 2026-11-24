@@ -11,3 +11,5 @@ class Manuscript(BaseModel):
     summary: str = Field(min_length=1)
     evidence_level: Literal["full_text", "abstract", "notes", "metadata"]
     reading: PaperReadingMetadata | None = None
+    ready_to_publish: bool = True
+    missing_material: str = ""
