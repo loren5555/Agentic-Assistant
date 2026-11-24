@@ -95,17 +95,24 @@ def pool_catalog(self):
 async def prepare_candidate(self, candidate, catalog):
     """Checkpoint one Chinese display entry independently of its siblings."""
     self.logger.info("Preparing Pool candidate: %s.", candidate.title)
-    translated = await self.services.recommender.translate_pool([candidate], catalog)
-    if len(translated.items) != 1 or translated.items[0].id != candidate.id:
-        raise ValueError("Pool translation returned an unexpected candidate identity")
-    display = translated.items[0]
-    directions, = self.services.recommendation_tags.resolve_batch([display.directions])
-    self.logger.info("Prepared Pool candidate: %s.", candidate.title)
-    return candidate.model_copy(update={
-        "display_title": display.display_title, "summary": display.summary,
-        "topics": candidate.topics or display.topics, "direction_ids": directions,
-        "discovery_reason": display.discovery_reason,
-    })
+    try:
+        translated = await self.services.recommender.translate_pool([candidate], catalog)
+        if len(translated.items) != 1 or translated.items[0].id != candidate.id:
+            raise ValueError("Pool translation returned an unexpected candidate identity")
+        display = translated.items[0]
+        directions, = self.services.recommendation_tags.resolve_batch([display.directions])
+        self.logger.info("Prepared Pool candidate: %s.", candidate.title)
+        return candidate.model_copy(update={
+            "display_title": display.display_title, "summary": display.summary,
+            "topics": candidate.topics or display.topics, "direction_ids": directions,
+            "discovery_reason": display.discovery_reason,
+        }), None
+    except Exception as exc:
+        # Record an expected item-level failure as a completed outcome. DBOS
+        # rewinds from the first failed step when a later Pool write fails.
+        reason = type(exc).__name__
+        self.logger.warning("Pool preparation failed for %s (%s).", candidate.title, reason)
+        return None, reason
 
 
 async def prepare_pool_display(self, result: CollectionResult) -> CollectionResult:
@@ -116,13 +123,12 @@ async def prepare_pool_display(self, result: CollectionResult) -> CollectionResu
     ready = []
     timeouts = 0
     for candidate in pending:
-        try:
-            ready.append(await self.prepare_candidate(candidate, catalog))
-        except Exception as exc:
-            timeouts += isinstance(exc, TimeoutError)
-            reason = f"{type(exc).__name__}: {candidate.title}"
-            result.discovery.source_failures[f"display:{candidate.id}"] = reason
-            self.logger.warning("Pool preparation failed for %s (%s).", candidate.title, type(exc).__name__)
+        prepared, error = await self.prepare_candidate(candidate, catalog)
+        if prepared is None:
+            timeouts += error == "TimeoutError"
+            result.discovery.source_failures[f"display:{candidate.id}"] = f"{error}: {candidate.title}"
+        else:
+            ready.append(prepared)
     summary = f"Pool preparation: discovered={len(pending)} prepared={len(ready)} timed_out={timeouts}."
     result.discovery.notes.append(summary)
     self.logger.info(summary)
