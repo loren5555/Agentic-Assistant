@@ -9,7 +9,7 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23173e43%27/%3E%3Ctext x=%2716%27 y=%2723%27 text-anchor=%27middle%27 fill=%27white%27 font-size=%2722%27%3EA%3C/text%3E%3C/svg%3E">
     <script>try { document.documentElement.dataset.theme = localStorage.getItem("console-theme") === "light" ? "light" : "dark"; } catch {}</script>
     <link rel="stylesheet" href="/assets/styles.css">
-    <link rel="stylesheet" href="/assets/console.css?v=summary-v4">
+    <link rel="stylesheet" href="/assets/console.css?v=resolution-panel-v1">
   </head>
   <body>
     <aside class="sidebar">
@@ -134,6 +134,16 @@
             <a href="#statistics"><span>模型用量</span><strong id="home-tokens">—</strong><small>累计 Token · 统计分析 →</small></a>
           </nav>
           <div class="home-status"><button class="stat" data-status="PENDING">执行中 <b id="count-running">—</b></button><button class="stat" data-status="FAILED">失败记录 <b id="count-error">—</b></button></div>
+          <section id="resolution-panel" class="panel resolution-panel" aria-labelledby="resolution-heading" hidden>
+            <div class="panel-heading">
+              <div>
+                <h2 id="resolution-heading">待裁决</h2>
+                <p class="hint">在 Workbench 查看问题并提交意见</p>
+              </div>
+              <span id="resolution-count" class="resolution-count"></span>
+            </div>
+            <div id="resolution-list" class="list-body"></div>
+          </section>
           <div class="overview-grid">
             <section class="panel">
               <div class="panel-heading">
@@ -149,7 +159,6 @@
                   全部记录 →
                 </a>
               </div>
-              <section id="resolution-list" aria-label="待裁决" hidden></section>
               <div id="recent-runs" class="list-body">
               </div>
             </section>
@@ -610,7 +619,7 @@
     <script type="importmap">
       {"imports": {"/assets/schedules.js": "/assets/schedules.js?v=summary-v4", "/assets/agents.js": "/assets/agents.js?v=summary-v4", "/assets/overview.js": "/assets/overview.js?v=summary-v4", "/assets/executions.js": "/assets/executions.js?v=summary-v4"}}
     </script>
-    <script type="module" src="/assets/app.js?v=summary-v4">
+    <script type="module" src="/assets/app.js?v=resolution-panel-v2">
     </script>
   </body>
 </html>

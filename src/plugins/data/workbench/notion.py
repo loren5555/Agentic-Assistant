@@ -93,6 +93,10 @@ class Workbench(WorkbenchProtocol):
         with Client(auth=self.settings.token) as client:
             page = client.pages.retrieve(page_id=page_id)
             item = self._parse_item(page)
+            # A property-only error/status update must not invalidate reviewed
+            # document content. The workflow separately verifies human fields.
+            from assistant.runtime.records import digest
+            item.document_fingerprint = digest(self._markdown(client, page_id))
         self.logger.debug(
             'kind=script provider=notion Workbench properties read: status=%s confirmed=%s.',
             item.status,

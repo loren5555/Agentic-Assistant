@@ -1,6 +1,10 @@
 """Model and invocation settings shared by Codex capabilities."""
 
-from pydantic import BaseModel, ConfigDict, Field
+import os
+from pathlib import Path
+import shutil
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class CodexSettings(BaseModel):
@@ -25,6 +29,12 @@ class CodexSettings(BaseModel):
         evidence_model: Reading model, falling back to investigator_model.
         evidence_effort: Reading effort, falling back to investigator_effort.
         evidence_timeout_seconds: Deadline for reading one candidate.
+        writer_model: General manuscript model, with optional paper/feed overrides.
+        writer_effort: Reasoning effort used when no writing-profile override is set.
+        writer_timeout_seconds: Deadline for one supplied-material manuscript.
+        planner_model: Model for a concrete, separately reviewed execution plan.
+        planner_effort: Planning reasoning effort.
+        planner_timeout_seconds: Deadline including public prerequisite research.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -32,10 +42,21 @@ class CodexSettings(BaseModel):
     router_model: str | None = None
     router_effort: str | None = None
     timeout_seconds: float = 120
-    executable: str = "codex"
+    executable: str = Field(default="codex", validate_default=True)
     investigator_model: str | None = None
     investigator_effort: str | None = None
     investigator_timeout_seconds: float = 300
+
+    writer_model: str | None = None
+    writer_effort: str | None = "medium"
+    writer_timeout_seconds: float = Field(default=300, gt=0)
+    paper_writer_model: str | None = None
+    paper_writer_effort: str | None = None
+    feed_writer_model: str | None = None
+    feed_writer_effort: str | None = None
+    planner_model: str | None = None
+    planner_effort: str | None = "high"
+    planner_timeout_seconds: float = Field(default=300, gt=0)
 
     experiment_model: str | None = None
     experiment_effort: str = "high"
@@ -53,3 +74,21 @@ class CodexSettings(BaseModel):
     evidence_model: str | None = None
     evidence_effort: str | None = None
     evidence_timeout_seconds: float = Field(default=180, gt=0)
+
+
+    @field_validator("executable")
+    @classmethod
+    def resolve_executable(cls, value: str) -> str:
+        """Resolve the CLI in PATH or the user installation used by background services.
+
+        Explicit configured paths and custom command names keep their original meaning.
+        """
+        if value != "codex":
+            return value
+        found = shutil.which(value)
+        installed = Path.home() / ".local/bin/codex"
+        if found:
+            return found
+        if installed.is_file() and os.access(installed, os.X_OK):
+            return str(installed)
+        return value

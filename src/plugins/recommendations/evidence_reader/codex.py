@@ -15,6 +15,7 @@ import asyncio
 from assistant.components.recommendations.discovery.models import PaperCandidate
 from assistant.components.recommendations.evidence_reader.models import PaperEvidence
 from logger import get_logger, trace_call
+from assistant.components.recommendations.discovery.source_policy import primary_candidate
 from plugins.recommendations._shared.editorial import QUALITY_POLICY
 from plugins._shared.codex.config import CodexSettings
 from plugins._shared.codex.web import run_web_research
@@ -23,7 +24,8 @@ from plugins._shared.codex.web import run_web_research
 READING_INSTRUCTIONS = """Read the candidate's public primary source using web tools. The candidate can be
 a paper, finding, method, tool or dataset; inspect the original announcement or
 official repository when appropriate.
-Open its primary URL; follow a public abstract, HTML or PDF when useful. Report what
+Open its primary URL; follow a public abstract, HTML or PDF when useful.
+Use arXiv, DOI/publisher, proceedings or original author pages; OpenReview is excluded. Report what
 you actually accessed. A search-result snippet alone is insufficient primary evidence.
 Return primary_source=true only for material actually read on the original author,
 publication, preprint or proceedings source. text contains short verbatim source excerpts
@@ -81,6 +83,10 @@ class EvidenceReader:
         Returns:
             Partial evidence for assessment, or an explicit access failure.
         """
+        prepared = primary_candidate(candidate)
+        if prepared is None:
+            raise ValueError(f"OpenReview excluded; no independent source link: {candidate.title}")
+        candidate = prepared
         settings = self.settings
         model = settings.evidence_model or settings.investigator_model
         effort = settings.evidence_effort or settings.investigator_effort

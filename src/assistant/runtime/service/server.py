@@ -259,7 +259,10 @@ def create_app(application):
             )
         try:
             with call_scope("service", "request"):
-                return await call_next(request)
+                response = await call_next(request)
+                if request.url.path.startswith("/assets/"):
+                    response.headers["Cache-Control"] = "no-cache"
+                return response
         except (ValidationError, ValueError) as error:
             return json_response({"error": str(error)}, 422)
         except Exception as error:

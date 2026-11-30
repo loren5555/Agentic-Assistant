@@ -13,3 +13,15 @@ class Manuscript(BaseModel):
     reading: PaperReadingMetadata | None = None
     ready_to_publish: bool = True
     missing_material: str = ""
+
+
+class WritingRequest(BaseModel):
+    """Supply a platform-independent commission and the evidence needed to write it."""
+
+    title: str
+    format: Literal["paper", "knowledge", "report", "feed", "spark", "idea", "research_interest"]
+    requirements: str
+    human_instruction: str = ""
+    materials: dict = Field(default_factory=dict)
+    existing_manuscript: str = ""
+    full_text_verified: bool = False

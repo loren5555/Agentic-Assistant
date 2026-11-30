@@ -9,6 +9,7 @@ Responsibility:
     the human directly. Executors prepare their own parameters after approval.
 """
 
+import json
 from dbos import DBOS
 
 from assistant.components.data.sources.models import SourceMaterial
@@ -39,11 +40,11 @@ async def select_action(self, source: SourceMaterial, proposal: Proposal) -> Pro
         return proposal.model_copy(update={"selected_action": route})
     candidates = [candidate for candidate in EXECUTION_ACTIONS
                   if candidate.id != "plan" or proposal.execution_plan is None]
-    if proposal.execution_plan and source.history and source.history[-1].accepted_plan == proposal.execution_plan:
+    if proposal.execution_plan and source.effective_task.accepted_plan == proposal.execution_plan:
         candidates.append(CODEX_EXPERIMENT)
     if self.services.aminer_api_key:
         candidates.append(AMINER_RESEARCH)
-    request = RouterInput(text=proposal.model_dump_json(exclude={"process", "routing_process"}),
+    request = RouterInput(text=json.dumps(proposal.context_data, ensure_ascii=False),
                           context=[source.context_content], candidates=candidates)
     logger = get_logger("workflows.select_action")
     logger.info("Selecting proposed workflow: title=%r candidates=%d.", proposal.title, len(candidates))

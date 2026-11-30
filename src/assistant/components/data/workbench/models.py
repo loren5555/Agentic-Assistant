@@ -77,6 +77,15 @@ class WorkbenchItem(BaseModel):
     selected_action_id: str = ""
 
     revision: str = ""
+    document_fingerprint: str = ""
+
+    @property
+    def publication_context(self):
+        """Provide publication provenance without passing approval state."""
+        from assistant.components.data.publisher.models import PublicationContext
+        return PublicationContext(workbench_url=self.url, source_url=self.source_url,
+                                  proposal_version=self.proposal.version if self.proposal else self.proposal_version or 1,
+                                  primary=self.selected_action_id == "organize_material")
 
     @property
     def page_version_ref(self) -> PageVersion:

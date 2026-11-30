@@ -18,12 +18,18 @@ async function refreshDashboard() {
   const data = await api('/panel/overview');
   const decisions = data.resolutions || [];
   const resolutionList = $('resolution-list');
-  resolutionList.hidden = decisions.length === 0;
-  resolutionList.replaceChildren(el('h3', '待裁决'), ...decisions.map(item => {
-    const link = el('a', item.title, 'record-link');
-    link.href = 'https://www.notion.so/' + encodeURIComponent(item.page_id.replaceAll('-', ''));
-    const row = el('p');
-    row.append(link);
+  $('resolution-panel').hidden = decisions.length === 0;
+  $('resolution-count').textContent = `${decisions.length} 项待处理`;
+  resolutionList.replaceChildren(...decisions.map(item => {
+    const href = 'https://www.notion.so/' + encodeURIComponent(item.page_id.replaceAll('-', ''));
+    const link = el('a', item.title, 'record-link resolution-title');
+    link.href = href;
+    const copy = el('div', undefined, 'activity-copy');
+    copy.append(link);
+    const open = el('a', '查看问题 ↗', 'text-link resolution-open');
+    open.href = href;
+    const row = el('div', undefined, 'activity-row resolution-row');
+    row.append(el('span', '?', 'activity-symbol'), copy, open);
     return row;
   }));
   const counts = data.recent.counts;

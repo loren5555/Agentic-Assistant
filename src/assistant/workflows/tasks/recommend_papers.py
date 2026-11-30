@@ -32,6 +32,7 @@ from assistant.components.recommendations.evidence_reader.models import PaperEvi
 from assistant.runtime.index import WorkIndex
 from assistant.runtime.services import Services
 from logger import get_logger, trace_call
+from assistant.components.recommendations.discovery.source_policy import primary_candidate
 
 
 @DBOS.dbos_class("ResearchWorkflows")
@@ -130,10 +131,28 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             entry.candidate for entry in entries
             if not entry.selected and entry.feedback != "Not Interested"
         ]
+        supported = []
+        for candidate in candidates:
+            prepared = primary_candidate(candidate)
+            if prepared is None:
+                report.rejected[candidate.id] = "OpenReview excluded; no independent source link"
+                self.logger.debug("Skipping OpenReview-only candidate: title=%r.", candidate.title)
+            else:
+                supported.append(prepared)
+        if len(supported) != len(candidates):
+            self.logger.info("Source eligibility checked: available=%d OpenReview_only_skipped=%d.",
+                             len(supported), len(candidates) - len(supported))
+        candidates = supported
         if candidates and not self.demo:
-            candidates = await self.rank(candidates, interests, day)
+            try:
+                candidates = await self.rank(candidates, interests, day)
+            except Exception as error:
+                report.source_failures["ranking"] = f"{type(error).__name__}: {error}"
+                await self._record_report(day, report, record_event=False)
+                raise
         counts = {category: 0 for category in CATEGORIES}
         seen = set()
+        reads = 0
 
         for position, candidate in enumerate(candidates, start=1):
             if len(report.selected) >= self.settings.selected_count:
@@ -164,6 +183,10 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
                 )
                 continue
 
+            if reads >= self.settings.reading_budget:
+                self.logger.info("Reading budget reached: attempts=%d published=%d.", reads, len(report.published))
+                break
+            reads += 1
             try:
                 evidence = await self.read(candidate)
             except Exception as error:
@@ -245,7 +268,6 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             counts[category] += 1
             recommendation = Recommendation(candidate=candidate, evidence=evidence,
                                              assessment=assessment, day=day)
-            report.selected.append(recommendation)
             self.logger.info(
                 'Candidate selected: title=%r category=%s count=%d maximum=%d.',
                 candidate.title, category,
@@ -254,6 +276,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
                 extra={"details": {'id': candidate.id}},
             )
             if self.demo or candidate.demo:
+                report.selected.append(recommendation)
                 report.demo = True
                 self.logger.info(
                     'Synthetic recommendation retained locally only; no Feed write.',
@@ -272,9 +295,11 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
                 self.logger.exception("Article writing failed: %s; continuing candidates.", candidate.title)
                 continue
             url = await self.publish(recommendation, day, report)
+            report.selected.append(recommendation)
             report.published.append(url)
             if not self.demo:
-                entry = next(entry for entry in entries if candidate_identity(entry.candidate) == candidate_identity(candidate))
+                entry = next(entry for entry in entries if entry.candidate.id == candidate.id
+                             or candidate_identity(entry.candidate) == candidate_identity(candidate))
                 self.mark_selected(entry)
 
         await self.save_report(day, report)
@@ -317,7 +342,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
         balanced = balanced_order(ordered, cells, day)
         self.logger.info("Pool shortlist prepared: available=%d reading_budget=%d selected_limit=%d.",
                          len(candidates), self.settings.reading_budget, self.settings.selected_count)
-        return balanced[:self.settings.reading_budget]
+        return balanced
 
     @DBOS.step(name="ResearchWorkflows.mark_selected")
     @trace_call("step", "mark_selected")
@@ -358,14 +383,10 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             candidate.title, candidate.demo,
             extra={"details": {'candidate': candidate.id}},
         )
-        forum = getattr(candidate, "openreview_forum", "")
-        if not forum and "openreview.net/forum?" in candidate.url:
-            from urllib.parse import urlsplit, parse_qs
-            forum = parse_qs(urlsplit(candidate.url).query).get("id", [""])[0]
-        if forum and not candidate.demo:
-            evidence = await self.services.openreview.read(forum)
-        else:
-            evidence = await self.services.evidence.read(candidate)
+        prepared = primary_candidate(candidate)
+        if prepared is None:
+            raise ValueError(f"OpenReview excluded; no independent source link: {candidate.title}")
+        evidence = await self.services.evidence.read(prepared)
         self.logger.info(
             'Evidence read: title=%r primary=%s full_text=%s characters=%d retrieval_failure=%s.',
             candidate.title, evidence.primary_source,
@@ -443,7 +464,12 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
     @DBOS.step(name="ResearchWorkflows.write_feed")
     @trace_call("step", "write_feed")
     async def write_feed(self, recommendation: Recommendation):
-        return await self.services.writer.write_feed(recommendation)
+        from assistant.components.execution.writer.models import WritingRequest
+        return await self.services.writer.write(WritingRequest(
+            title=recommendation.candidate.title, format="feed",
+            requirements=recommendation.assessment.reason,
+            materials=recommendation.model_dump(exclude={"manuscript": True, "evidence": {"process"}}),
+            full_text_verified=recommendation.evidence.full_text))
 
     @DBOS.step(name="ResearchWorkflows.publish")
     @trace_call("step", "publish")
@@ -467,7 +493,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             extra={"details": {'candidate': recommendation.candidate.id}},
         )
         try:
-            url = self.services.feed.publish(recommendation, key)
+            url = self.services.publisher.publish_recommendation(recommendation, key)
         except Exception as error:
             self.logger.exception(
                 'Recommendation publication failed; preserving recovery report.',

@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from time import monotonic
 import asyncio
+import json
 
 from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.messages import ModelMessagesTypeAdapter
@@ -83,7 +84,7 @@ performed by the dedicated Planner capability.
         Returns:
             Completed deliverable with actual model messages and token usage.
         """
-        prompt = task.model_dump_json(exclude={"proposal": {"process", "routing_process"}})
+        prompt = json.dumps(task.context_data, ensure_ascii=False)
         started = monotonic()
         self.logger.info("kind=agent provider=local action=complete_task Completing approved task: title=%r model=%s source_version=%d timeout=%.0fs.",
                          task.proposal.title[:120], self.settings.worker_model, task.source.version, self.settings.worker_timeout_seconds)

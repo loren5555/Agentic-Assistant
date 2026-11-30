@@ -7,7 +7,7 @@ from plugins._shared.notion.client import Client
 from assistant.components.data.publisher.models import PublicationReceipt
 from assistant.components.data.publisher.protocol import ArtifactPublisherProtocol
 from assistant.components.coordination.curator.models import RetainedArtifact
-from assistant.components.data.workbench.models import WorkbenchItem
+from assistant.components.data.publisher.models import PublicationContext
 from logger import get_logger, trace_call
 from plugins._shared.notion.config import ArtifactStoreSettings
 from plugins._shared.notion.schema import ensure_rich_text
@@ -51,7 +51,7 @@ class ArtifactPublisher(ArtifactPublisherProtocol):
 
     @trace_call("component", "archive.publish")
     def publish(
-        self, item: WorkbenchItem, artifact: RetainedArtifact, key: str,
+        self, item: PublicationContext, artifact: RetainedArtifact, key: str,
     ) -> PublicationReceipt:
         """Save a retained outcome or recover its previous successful write.
 
@@ -71,16 +71,14 @@ class ArtifactPublisher(ArtifactPublisherProtocol):
         self.logger.info(
             'kind=script provider=notion Publishing retained outcome: destination=%s.',
             artifact.kind,
-            extra={"details": {'workbench_page': item.page_id, 'key': key}},
+            extra={"details": {'workbench_page': item.workbench_url, 'key': key}},
         )
-        if item.proposal is None:
-            raise ValueError("Retained outcomes require an originating proposal")
 
         content = (
             f"{artifact.content}\n\n## Provenance\n\n"
             f"Retention reason: {artifact.reason}\n\n"
-            f"Workbench: {item.url}\n\nSource: {item.source_url}\n\n"
-            f"Proposal version: {item.proposal.version}\n\nArchive key: {key}"
+            f"Workbench: {item.workbench_url}\n\nSource: {item.source_url}\n\n"
+            f"Proposal version: {item.proposal_version}\n\nArchive key: {key}"
         )
         with Client(auth=self.settings.token) as client:
             data_source_id = resolve_sparks(client, self.options) if artifact.kind == "spark" else destinations[artifact.kind]

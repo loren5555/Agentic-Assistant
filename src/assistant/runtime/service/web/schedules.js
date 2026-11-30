@@ -333,7 +333,7 @@ const descriptions = {
   "process-workbench": "执行已批准的任务，或接收你提交的已有报告。验收通过后，提取值得归档的成果。",
   "recommend-papers": "按配置的星期自动选择深度或轻量采集，从 Discovery Pool 精选条目，生成当日 Research Feed。",
   "recommend-papers-deep": "用 Codex 搜索公开研究并探索新方向，补充候选池，保存后续检索线索，并生成当日推荐。",
-  "recommend-papers-light": "优先沿用每周留下的检索线索，从 OpenReview 补充候选池，并生成当日推荐。"
+  "recommend-papers-light": "优先沿用每周留下的检索线索，从 AMiner 与 arXiv 补充候选池，并生成当日推荐。"
 };
 
 function bindSchedules() {

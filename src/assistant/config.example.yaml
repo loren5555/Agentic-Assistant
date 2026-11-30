@@ -3,17 +3,17 @@ providers:
   brainstorm: codex  # Synthesizes research notes and public evidence into an exploration report.
   processors: notion  # Source-specific extraction, acknowledgement and feedback storage.
   organizer: local  # Shared interpretation of source material and human intent.
-  reconciler: local  # Deterministic feedback-to-source updates; no model invocation.
+  reconciler: local  # Compose the current task from human feedback and completed work.
   publisher: notion  # Publishes human-accepted typed outcomes.
   direction_proposer: local  # Develops research directions as approved work.
-  planner: local  # Designs concrete plans for review before their execution.
+  planner: codex  # Researches prerequisites and returns a plan for review.
   router: local  # Selects the action displayed before proposal approval.
-  investigator: local  # Answers questions by investigating public sources.
+  investigator: codex  # Uses the CLI harness for public-source investigation.
   proposer: local  # Drafts proposals for individual items.
   workbench: notion  # Stores reports and proposals for human review.
   worker: local  # Completes approved tasks using supplied materials.
   curator: local  # Extracts reusable knowledge from accepted results.
-  writer: local  # Writes manuscripts for Papers, Knowledge and accepted research outputs.
+  writer: codex  # Writes supplied evidence; local remains available for lightweight generation.
   discovery_pool: notion  # Broad discoveries and optional preference feedback.
   feed: notion  # Manages research interests, recommendations, and follow-ups.
   discovery: codex  # Searches live public primary sources using the Codex CLI.
@@ -63,6 +63,8 @@ local:
   router_effort: low
   timeout_seconds: 120
   proposer_model: openai-codex:gpt-6.1-sol
+  # reconciler_model: Defaults to proposer_model for current-task composition.
+  reconciler_timeout_seconds: 180
   # memory_reviewer_model: Defaults to proposer_model for feedback review.
   organizer_model: openai-codex:gpt-6.1-sol
   organizer_effort: low
@@ -75,6 +77,9 @@ local:
   worker_model: openai-codex:gpt-6.2-sol
   worker_effort: medium
   worker_timeout_seconds: 180
+  writer_timeout_seconds: 300  # Supplied-material manuscript deadline.
+  paper_writer_timeout_seconds: null  # Optional profile override.
+  feed_writer_timeout_seconds: null
   worker_toolsets:
     calculator.local: {}  # plugins/execution/tools/calculator/local.py:create_toolset
   curator_model: openai-codex:gpt-6.1-sol
@@ -97,6 +102,15 @@ codex:
   router_effort: low
   timeout_seconds: 120
   executable: codex
+  writer_model: gpt-6.1-sol
+  writer_effort: medium
+  writer_timeout_seconds: 300
+  # Optional format-specific overrides; otherwise writer_model/effort apply.
+  # paper_writer_model: gpt-6.1-sol
+  # feed_writer_model: gpt-6-luna
+  planner_model: gpt-6.2-astra
+  planner_effort: high
+  planner_timeout_seconds: 300
   investigator_model: gpt-6.2-sol
   investigator_effort: high
   investigator_timeout_seconds: 300
@@ -132,17 +146,10 @@ notion:
   research_interests_data_source_id: <<notion-research-interests-data-source-id>>
   research_feed_data_source_id: <<notion-research-feed-data-source-id>>
 
-# API v2 public papers/discussions only. Configure credentials in the host environment
-# if public queries require login; API account access does not broaden collection scope.
-openreview:
-  venues: []  # Optional exact venue IDs; empty allows all public matching venues.
-  page_size: 50
-  max_pages: 3
-  max_discussions: 40
-  timeout_seconds: 30
-  interval_seconds: 1
-  username_env: OPENREVIEW_USERNAME
-  password_env: OPENREVIEW_PASSWORD
+# Public preprint metadata; AMiner complements this source when its key is set.
+arxiv:
+  timeout_seconds: 45
+  interval_seconds: 3
 
 # The local key enables rec5 and the reviewed literature route.
 aminer:

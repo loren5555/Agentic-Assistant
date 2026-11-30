@@ -17,6 +17,7 @@ import json
 from assistant.components.recommendations.discovery.identity import candidate_identity
 from assistant.components.recommendations.discovery.models import DiscoveryResult, ResearchInterest
 from logger import get_logger, trace_call
+from assistant.components.recommendations.discovery.source_policy import primary_candidate
 from plugins.recommendations._shared.editorial import POOL_LANGUAGE, QUALITY_POLICY
 from plugins._shared.codex.config import CodexSettings
 from plugins._shared.codex.web import run_web_research
@@ -34,8 +35,8 @@ without treating absence of feedback as a dislike. Use kind, breadth, topics, su
 and discovery_reason to make each discovery browsable. Summary is a short attributed
 source description; discovery_reason explains the possible bridge, especially for
 cross-disciplinary findings. Zero unsupported discoveries is better than invented leads.
-Use live web search. Open primary pages on arXiv, OpenReview, proceedings or publishers
-and verify the exact title and link. Original laboratory announcements, author pages
+Use live web search. Open primary pages on arXiv, proceedings or publishers
+and verify the exact title and link. OpenReview is excluded from acquisition and reading. Original laboratory announcements, author pages
 and official software/dataset repositories are also primary sources. Use supplied priority weights to emphasize specific learned preferences while retaining
 initial broad topics for exploration. Use interests and liked papers as
 read-only preferences, not papers to automatically recommend. Search across priorities.
@@ -105,6 +106,11 @@ class Discovery:
             candidates = []
             seen = set()
             for candidate in result.candidates:
+                prepared = primary_candidate(candidate)
+                if prepared is None:
+                    result.notes.append(f"Excluded OpenReview-only discovery: {candidate.title}")
+                    continue
+                candidate = prepared
                 parts = urlsplit(candidate.url)
                 if candidate.demo or parts.scheme not in {"http", "https"} or not parts.hostname:
                     result.notes.append(f"Discarded invalid primary URL: {candidate.title}")

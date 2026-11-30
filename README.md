@@ -98,7 +98,11 @@ to the relevant databases.
 
 The provider selections are capability-based. Assistant code uses protocols; plugins
 implement them. `local` reasoning uses PydanticAI. Codex router/investigator plugins
-remain optional alternatives. Acquisition uses a weekly Codex Collector and a daily local Collector for OpenReview and optional AMiner Daily Paper (rec5).
+remain optional alternatives. Acquisition uses a weekly Codex Collector and a daily local Collector for arXiv and optional AMiner Daily Paper (rec5).
+OpenReview is excluded from collection and reading. Cached candidates are read through an
+independent DOI or source link when available; OpenReview-only entries are skipped.
+Writer calls have a 300-second default budget. Set `local.writer_timeout_seconds`,
+`local.paper_writer_timeout_seconds` or `local.feed_writer_timeout_seconds` to adjust it.
 The offline demo remains available.
 
 Prepare the assistant-owned schema explicitly:
@@ -176,15 +180,15 @@ only the feedback stage.
 When a proposal has Status = Needs Input, read its questions and answer in
 Human Instruction. Set Human Review to Revision Requested to submit the answer;
 Approved with a nonempty answer is also accepted. Run reconcile-feedback (or
-process-workbench), then run the original source job. The answer and prior proposal
-return to the source as a new version; the old Workbench item becomes Superseded.
+process-workbench), then run the original source job. Reconciler combines the answer and available work into a current task
+on the source, advances its version; the old Workbench item becomes Superseded.
 The new proposal waits for fresh approval. An unanswered clarification stays waiting,
 and repeating intake does not generate another proposal for the same source version.
 
 Proposer asks for essential goals, private material or consequential personal choices.
 Public facts and technical uncertainty belong to investigation; minor preferences
-use stated defaults. Follow-up drafting receives earlier questions and answers in
-source history. A new question should explain the new blocker it resolves. Executors
+use stated defaults. Follow-up drafting receives the current requirements and reusable material
+prepared by Reconciler. A new question should explain the new blocker it resolves. Executors
 can return focused questions through the same Needs Input and feedback path.
 Run setup after schema changes to add Needs Input and the Selected Action property.
 
@@ -271,7 +275,7 @@ returns steps, inputs, parameters, resources, budget, stopping conditions and ac
 criteria to Workbench as an Executed result, with Result Review = Pending.
 
 Set Result Review to Qualified and run process-workbench. The confirmed plan is
-recorded in the original source history as a new source version; the planning item
+recorded in the original source current task as a new source version; the planning item
 becomes Finished. The command then drafts and routes a separate execution proposal.
 That proposal displays the confirmed plan and waits for fresh approval. It receives
 an execution capability, rather than selecting plan again. Workers receive the
@@ -294,8 +298,9 @@ Processors preserve original page bodies and plugin-owned metadata. Shared field
 | Field | Meaning |
 | --- | --- |
 | Agent Version | Semantic source version, default 1 |
-| Agent Feedback | Human supplements accumulated through reconciliation |
-| Agent History | Structured feedback identities, previous work links and results |
+| Agent Feedback | Current effective human requirements |
+| Agent Task | Current objective, requirements, reusable material and any qualified plan |
+| Agent Feedback Key | Receipt preventing duplicate application of the latest feedback |
 | Agent Processed | This source version has been submitted successfully |
 | Agent Archived | SimpRead's visible intake acknowledgement |
 | Agent In Papers | Notero has successfully produced a Papers output |
@@ -324,21 +329,27 @@ was approved or that all downstream work is finished.
 
 ## Feedback is new input
 
-Task Reconciler interprets feedback mechanically; it does not replan or dispatch workers.
+Task Reconciler composes the current objective, human requirements and reusable
+material. The workflow saves this replacement and reopens the original source for
+ordinary intake.
 
 | Human decision | Source effect | Old Workbench task |
 | --- | --- | --- |
-| Answer submitted on Needs Input | Append answer and prior proposal; version +1; reopen | Superseded |
+| Answer submitted on Needs Input | Integrate the answer into the current task; version +1; reopen | Superseded |
 | Qualified planning result | Record accepted plan; version +1; submit a new execution proposal | Finished |
-| Revision Requested | Append supplements/history; version +1; reopen | Superseded |
-| Unqualified | Append feedback and prior result; version +1; reopen | Superseded |
+| Revision Requested | Replace the current task using feedback; version +1; reopen | Superseded |
+| Unqualified | Prepare remaining work with reusable results; version +1; reopen | Superseded |
 | Rejected | No new input version | Deprecated |
 | Qualified | Curate and publish useful accepted outputs | Archived, or Finished when nothing is retained |
 
-The original text remains intact. A stable feedback identity is stored with the
-history in the same property update as version/queue changes. Retrying a lost response
-does not apply the same feedback twice. New source versions generate new Workbench
-proposals; previous reports remain available as history.
+The original text remains intact. Reconciler prepares a complete current task from
+the reviewed scope, completed work and human feedback. DBOS checkpoints that task
+before the source adapter replaces Agent Task and Agent Feedback. The feedback
+receipt, task, version and queue state share one property update. Retrying a lost response
+does not apply the same feedback twice. New source versions enter the ordinary source workflow; the current intent determines
+whether to archive, propose outstanding work, or finish. Previous reports remain in
+Workbench and DBOS. On the next feedback update, a legacy Agent History property is
+cleared after its input has been captured in the durable workflow.
 
 Source and live human authorization are checked before result writes and publication.
 An old approval does not authorize a changed source.
@@ -584,3 +595,22 @@ translations, proposal drafts, execution plans and worker deliverables receive
 its opening section plus an instruction about the reader's task. Each component
 continues to own the output language, evidence requirements and structured fields.
 Restart the service after editing the guide so all agent instances load the revision.
+
+## Component input boundaries
+
+Source processors read original material and the current task. Reconciler uses a
+model to integrate human feedback with the previous work, then returns a replacement
+task; workflows retain full execution history and perform the source update.
+Organizer, Proposer, Router and executors receive explicit business projections:
+current purpose, human requirements, reference material and reusable results.
+Proposal versions and accepted-plan authorization are attached by workflows.
+Writer receives its assignment, evidence and current destination text. Publisher
+receives manuscript/provenance and destination tokens after workflow authorization;
+it does not receive the complete Workbench review record.
+
+Run setup with the service stopped after loading this change to add Agent Task and
+Agent Feedback Key. Existing pages are not rewritten during startup. Existing
+history remains inspectable and is compacted when the next feedback round is
+processed. Old DBOS snapshots keep their original fields and version checks.
+The local reconciler_model defaults to proposer_model; reconciler_timeout_seconds
+bounds each composition.

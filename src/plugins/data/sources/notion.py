@@ -13,6 +13,7 @@ import json
 from plugins._shared.notion.client import Client
 
 from assistant.components.data.sources.models import SourceHistory, SourceMaterial
+from assistant.components.data.sources.task import CurrentTask
 from assistant.components.data.sources.protocol import SourceProcessor
 from logger import get_logger, trace_call
 from plugins._shared.notion.markdown import page_markdown
@@ -82,7 +83,7 @@ class NotionProcessor(SourceProcessor):
         self.logger.info('Initializing source context: source=%s.', self.kind)
         with Client(auth=self.token) as client:
             ensure_number(client, self.data_source_id, "Agent Version")
-            for name in ("Agent Feedback", "Agent History"):
+            for name in ("Agent Feedback", "Agent Task", "Agent Feedback Key"):
                 ensure_rich_text(client, self.data_source_id, name)
             ensure_checkbox(client, self.data_source_id, "Agent Processed")
             if self.kind in {"paper", "feed", "pool"}:
@@ -148,6 +149,7 @@ class NotionProcessor(SourceProcessor):
                     source = self.apply_feedback(source, SourceHistory(
                         key=digest(f"reopened:{source.kind}:{source.page_id}:{source.version}:{source.revision}"),
                         workbench_url="", feedback="Reprocess requested by reopening the source queue.",
+                        current_task=source.effective_task,
                     ))
                 sources.append(source)
         self.logger.info('Pending sources read: source=%s count=%d.', self.kind, len(sources))
@@ -207,12 +209,15 @@ class NotionProcessor(SourceProcessor):
         self.logger.debug('Source body read: title=%r characters=%d.', title, len(body))
         text = "\n\n".join(part for part in [title, body] if part)
         history = plain_text(props.get("Agent History", {}))
+        task = plain_text(props.get("Agent Task", {}))
         return SourceMaterial(
             kind=self.kind, page_id=page["id"], url=page["url"], title=title,
             text=text, metadata=metadata, revision=page["last_edited_time"],
             version=int(props.get("Agent Version", {}).get("number") or 1),
             supplement=plain_text(props.get("Agent Feedback", {})),
             history=[SourceHistory.model_validate(entry) for entry in json.loads(history or "[]")],
+            current_task=CurrentTask.model_validate_json(task) if task else None,
+            feedback_key=plain_text(props.get("Agent Feedback Key", {})),
         )
 
     @trace_call("component", "processor.read")
@@ -302,20 +307,35 @@ class NotionProcessor(SourceProcessor):
         self.logger.info('Writing feedback to source: title=%r source=%s.', source.title, self.kind)
         with Client(auth=self.token) as client:
             current = self._read(client, client.pages.retrieve(page_id=source.page_id))
-            if any(entry.key == feedback.key for entry in current.history):
+            if current.feedback_key == feedback.key or any(entry.key == feedback.key for entry in current.history):
                 self.logger.info('Feedback already applied: title=%r version=%d.', current.title, current.version)
                 return current
-            history = [*current.history, feedback]
-            supplement = "\n\n".join(part for part in [current.supplement, feedback.feedback] if part)
+            if (current.version != source.version or current.text != source.text
+                    or current.supplement != source.supplement or current.metadata != source.metadata
+                    or current.current_task != source.current_task):
+                from assistant.components.coordination.resolver import VersionConflict
+                raise VersionConflict(f"Source changed before applying feedback: {source.title}")
+            task = feedback.current_task or current.effective_task.model_copy(update={
+                "human_requirements": [feedback.feedback],
+                "accepted_plan": feedback.accepted_plan or current.effective_task.accepted_plan,
+            })
+            # One current task replaces prior task text; the DBOS step retains
+            # the complete input and composition result for historical inspection.
+            supplement = "\n\n".join(task.human_requirements)
             version = current.version + 1
             props = self._queue_properties(client, True)
+            for name in ("Agent Task", "Agent Feedback Key"):
+                ensure_rich_text(client, self.data_source_id, name)
             props.update({"Agent Version": {"number": version},
                           "Agent Feedback": {"rich_text": rich_text(supplement)},
-                          "Agent History": {"rich_text": rich_text(json.dumps([h.model_dump() for h in history], ensure_ascii=False))}})
+                          "Agent Task": {"rich_text": rich_text(task.model_dump_json())},
+                          "Agent Feedback Key": {"rich_text": rich_text(feedback.key)}})
+            if "Agent History" in client.data_sources.retrieve(data_source_id=self.data_source_id)["properties"]:
+                props["Agent History"] = {"rich_text": []}
             # Feedback, identity, version and reopening share one property update.
             client.pages.update(page_id=source.page_id, properties=props)
             verified = self._read(client, client.pages.retrieve(page_id=source.page_id))
-            if verified.version != version or not any(h.key == feedback.key for h in verified.history):
+            if verified.version != version or verified.feedback_key != feedback.key or verified.current_task != task:
                 raise ValueError("Source feedback version was not saved")
         self.logger.info('Source reopened: title=%r version=%d.', verified.title, verified.version)
         return verified

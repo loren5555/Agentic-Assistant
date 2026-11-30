@@ -23,7 +23,7 @@ from plugins.data.workspace.notion import Workspace
 
 PROPOSER_INSTRUCTIONS = """Prepare the next useful proposal for a personal research
 assistant's Workbench. Choose its kind from the effective source, human supplements,
-organizer interpretation and history. When source.archive is present, its URL, summary
+organizer interpretation and current task. When source.archive is present, its URL, summary
 and evidence level describe a completed reading product. Use the original input and
 human request to propose only outstanding work, taking that product as context.
 Use the organizer's follow_up.work and basis together with current human feedback to
@@ -38,8 +38,8 @@ original question and propose a direct answer. Propose investigation when answer
 requires external verification, current facts or missing research evidence. For secondary preferences such as length or format, choose a
 reasonable default and state it. Set questions to an empty list.
 Describe one reviewable stage. A planning task delivers a concrete plan for review;
-the operations in that plan belong to a later execution proposal. When the latest
-source history entry contains accepted_plan, prepare a proposal to carry out that
+the operations in that plan belong to a later execution proposal. When the current
+task contains accepted_plan, prepare a proposal to carry out that
 human-qualified plan. Preserve its objective, parameters, budget and stopping
 conditions in the proposed scope. The new proposal receives fresh human approval.
 
@@ -54,7 +54,7 @@ current understanding and why the answer changes the task, and ask focused quest
 in questions. Leave purpose, action, plan and expected_result empty when those cannot
 yet be grounded. The report should help the human answer rather than invent a plan.
 Group the essential questions into one useful round. Read earlier questions and
-answers in source.history and source.supplement; use those answers and stated defaults
+answers in task.human_requirements; use those answers and stated defaults
 to move forward. A further question should identify a new consequential blocker and
 explain why the earlier answer does not resolve it. Preserve user questions as
 investigation or explanation tasks when their requested outcome is already clear.
@@ -69,7 +69,7 @@ human feedback and explain changes in the reasoning. Return the proposal schema 
 WORKSPACE_INSTRUCTIONS = """
 When earlier work could change the scope or usefulness of a proposal, search_workspace
 for related tasks, adopted Ideas and retained outputs. Start with supplied source links,
-archive and history. Read promising items with read_workspace_item to establish what
+archive and task materials. Read promising items with read_workspace_item to establish what
 was proposed, completed or published. State what this input adds and cite the useful
 workspace references in the proposal. Keep a new source independently reviewable.
 For self-contained requests with sufficient context, proceed directly. Search errors
@@ -165,7 +165,7 @@ class Proposer(ProposerProtocol):
         Returns:
             Report with source fingerprint, revision number, and process trace.
         """
-        material = {"source": source.model_dump()}
+        material = {"source": source.context_data}
 
         prompt = json.dumps(material, ensure_ascii=False)
         self.logger.info("kind=agent provider=local action=draft_proposal Drafting proposal: title=%r model=%s.",
@@ -204,8 +204,6 @@ class Proposer(ProposerProtocol):
             extra={"details": {"token_usage": usage}},
         )
 
-        proposal.source_fingerprint = source.fingerprint
-        proposal.version = source.version
 
         return proposal
 

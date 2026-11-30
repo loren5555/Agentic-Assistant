@@ -31,6 +31,8 @@ class Proposal(BaseModel):
     action: str = ""
     plan: list[str] = Field(default_factory=list)
     expected_result: str = ""
+    deliverable_format: Literal["direct", "report", "paper", "knowledge"] = Field(
+        default="direct", description="Choose report, paper or knowledge when the approved task delivers a standalone article; direct for answers, plans and operational results.")
     questions: list[str] = Field(default_factory=list)
     selected_action: SkipJsonSchema[ActionCandidate | None] = None
     execution_plan: SkipJsonSchema[ExecutionPlan | None] = None
@@ -38,6 +40,16 @@ class Proposal(BaseModel):
     source_fingerprint: SkipJsonSchema[str] = ""
     version: SkipJsonSchema[int] = 1
     process: SkipJsonSchema[ExecutionProcess | None] = None
+
+    @property
+    def context_data(self) -> dict:
+        """Describe proposed work independently of routing and storage state."""
+        material = self.model_dump(include={"title", "kind", "understanding", "reason", "purpose",
+            "action", "plan", "expected_result", "deliverable_format", "questions", "execution_plan", "retention"},
+            exclude_none=False)
+        if self.retention:
+            material["retention"] = self.retention.context_data
+        return material
 
     @model_validator(mode="after")
     def check_next_action(self) -> "Proposal":

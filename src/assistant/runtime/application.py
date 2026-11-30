@@ -122,6 +122,7 @@ class WorkbenchWorkflows(DBOSConfiguredInstance):
     read_review = workbench_task.read_review
     select_action = routing_steps.select_action
     accept_plan = planning_steps.accept_plan
+    write_result = workbench_task.write_result
     execute = workbench_task.execute
     save_result = workbench_task.save_result
     save_error = workbench_task.save_error
@@ -132,6 +133,7 @@ class WorkbenchWorkflows(DBOSConfiguredInstance):
     review_item = workbench_task.review_item
     request_input = workbench_task.request_input
     reconcile_item = reconciliation_task.reconcile_item
+    compose_task = reconciliation_task.compose_task
     apply_reconciliation = reconciliation_task.apply_reconciliation
 
 

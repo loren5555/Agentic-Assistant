@@ -57,7 +57,7 @@ def accept_plan(self, source: SourceMaterial, item: WorkbenchItem) -> SourceMate
     )
     processor = self.services.processor(source.kind)
     current_source = processor.read(source)
-    applied = any(entry.key == feedback.key for entry in current_source.history)
+    applied = current_source.feedback_key == feedback.key or any(entry.key == feedback.key for entry in current_source.history)
     if not applied and not source_is_current(self, source, current_source.page_version_ref):
         raise VersionConflict("Source changed before its execution plan was accepted")
     logger = get_logger("workflows.advance_plan")

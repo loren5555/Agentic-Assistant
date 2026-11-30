@@ -38,6 +38,11 @@ class RetainedArtifact(BaseModel):
     evidence_level: SkipJsonSchema[str | None] = Field(default=None, exclude_if=lambda v: v is None)
     target_idea_page_id: str | None = Field(default=None, exclude_if=lambda value: value is None, description="Existing Idea receiving this finding, or null for a new entry.")
 
+    @property
+    def context_data(self) -> dict:
+        """Describe a work without its publication concurrency tokens."""
+        return self.model_dump(exclude={"target_version", "target_revision"})
+
     @model_validator(mode="after")
     def validate_destination(self) -> "RetainedArtifact":
         if getattr(self, "target_idea_page_id", None) is not None:
@@ -66,3 +71,13 @@ class CurationDecision(BaseModel):
     artifacts: list[RetainedArtifact]
     result_fingerprint: SkipJsonSchema[str] = ""
     receipts: SkipJsonSchema[list[PublicationReceipt]] = Field(default_factory=list)
+
+
+class WritingCommission(CurationDecision):
+    """Assign at least one work when intake or an approved task requests writing.
+
+    Accepted-result extraction may retain nothing; a writing commission specifies
+    a concrete work, including an addition to an existing archive when appropriate.
+    """
+
+    artifacts: list[RetainedArtifact] = Field(min_length=1)

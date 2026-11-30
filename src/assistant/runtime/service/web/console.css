@@ -302,6 +302,43 @@ h1 {
   gap: 22px
 }
 
+.resolution-panel {
+  margin-bottom: 22px
+}
+
+.resolution-count {
+  color: var(--accent);
+  background: var(--accent-soft, #166c6710);
+  border-radius: 20px;
+  padding: 5px 10px;
+  font-size: 12px;
+  white-space: nowrap
+}
+
+.resolution-title {
+  display: block;
+  overflow-wrap: anywhere;
+  line-height: 1.6
+}
+
+.resolution-open {
+  flex-shrink: 0
+}
+
+@media (max-width: 600px) {
+  .resolution-row {
+    flex-wrap: wrap
+  }
+
+  .resolution-row .activity-copy {
+    flex-basis: calc(100% - 44px)
+  }
+
+  .resolution-open {
+    margin-left: 44px
+  }
+}
+
 .list-body {
   padding: 3px 23px 16px
 }

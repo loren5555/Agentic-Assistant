@@ -1,4 +1,4 @@
-"""A deterministic source update requested by human feedback."""
+"""A current-task replacement prepared from human feedback."""
 
 from typing import Literal
 from pydantic import BaseModel
@@ -10,7 +10,7 @@ class Reconciliation(BaseModel):
 
     Attributes:
         status: Terminal state of the old Workbench task.
-        feedback: New source supplement, absent when work was rejected.
+        feedback: Current task and feedback receipt, absent when work was rejected.
     """
 
     status: Literal["Superseded", "Deprecated"]

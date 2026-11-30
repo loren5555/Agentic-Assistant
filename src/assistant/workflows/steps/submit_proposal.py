@@ -52,9 +52,8 @@ async def submit_proposal(self: WorkbenchWorkflows, key: str, source: SourceMate
     context = self.recall_memory("organizer")
     source = await self.organize_source(source, context["instructions"])
     decision = OrganizedInformation.model_validate_json(source.organization)
-    supports_archive = source.kind in {"inbox", "notero", "simpread"}
-    propose = not supports_archive or decision.worth_proposing or any(h.workbench_url for h in source.history)
-    if supports_archive and decision.worth_archiving:
+    propose = decision.worth_proposing or source.effective_task.accepted_plan is not None
+    if decision.worth_archiving:
         try:
             commission = await self.commission_source(source)
         except VersionConflict:
@@ -195,8 +194,9 @@ async def draft(self: WorkbenchWorkflows, source: SourceMaterial, instructions: 
         raise VersionConflict(f"Source changed before proposal drafting: {source.title}")
     with use_instructions(instructions):
         proposal = await self.services.proposer.draft(source)
-    if source.history:
-        proposal.execution_plan = source.history[-1].accepted_plan
+    proposal.execution_plan = source.effective_task.accepted_plan
+    proposal.source_fingerprint = source.fingerprint
+    proposal.version = source.version
     logger.info(
         'Proposal drafted: title=%r version=%d proposal_kind=%s plan_steps=%d questions=%d.',
         proposal.title,

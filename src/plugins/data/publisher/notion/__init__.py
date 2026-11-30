@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from assistant.components.data.sources.models import SourceMaterial
-from assistant.components.data.workbench.models import WorkbenchItem
+from assistant.components.data.publisher.models import PublicationContext
 from assistant.components.coordination.curator.models import RetainedArtifact
 from assistant.components.execution.briefer.models import ReadingMaterial, ReadingBrief, PaperReadingMetadata
 from assistant.components.data.publisher.models import BriefPublicationReceipt, PublicationReceipt
@@ -22,9 +22,16 @@ class InformationPublisher:
         Args:
             options: Notion source and output database configuration.
         """
+        from plugins.data.research_feed.notion import ResearchFeed
+        self.feed = ResearchFeed(options)
         self.archive = ArtifactPublisher(options)
         self.papers = BriefPublisher(options)
         self.logger = get_logger("plugins.data.publisher.notion")
+
+    @trace_call("component", "publisher.publish_recommendation")
+    def publish_recommendation(self, recommendation, key: str) -> str:
+        """Store a completed Markdown article using the Feed destination adapter."""
+        return self.feed.publish(recommendation, key)
 
     def initialize_schema(self) -> None:
         """Prepare output keys and reading properties."""
@@ -35,10 +42,10 @@ class InformationPublisher:
         """Save a grounded source brief before any follow-up proposal."""
         return self.papers.publish(material, brief, mark_notero=False)
 
-    def _material(self, source: SourceMaterial, item: WorkbenchItem | None,
+    def _material(self, source: SourceMaterial, item: PublicationContext | None,
                   artifact: RetainedArtifact) -> tuple[ReadingMaterial, bool]:
         """Carry source bibliography only when the assignment describes that same work."""
-        primary = item is None or getattr(item, "selected_action_id", "") == "organize_material"
+        primary = item is None or item.primary
         paper_url = getattr(artifact.reading, "paper_url", "")
         origin_url = source.metadata.get("URL") or source.metadata.get("Link")
         same_paper = False
@@ -71,7 +78,7 @@ class InformationPublisher:
         return self.papers.locate(material, destination, assignment.title, None if primary else "lookup")
 
     @trace_call("component", "publisher.publish")
-    def publish(self, source: SourceMaterial, item: WorkbenchItem | None,
+    def publish(self, source: SourceMaterial, item: PublicationContext | None,
                 artifact: RetainedArtifact, key: str) -> PublicationReceipt:
         """Publish one accepted paper, knowledge, idea or interest product.
 
@@ -89,7 +96,7 @@ class InformationPublisher:
             material, primary = self._material(source, item, artifact)
             content = artifact.content
             if item:
-                content += f"\n\n[Workbench]({item.url})"
+                content += f"\n\n[Workbench]({item.workbench_url})"
             brief = ReadingBrief(destination="papers" if artifact.kind == "paper" else "knowledge",
                 title=artifact.title, content=content, reason=artifact.reason,
                 evidence_level=artifact.evidence_level or "notes", reading=artifact.reading or PaperReadingMetadata())

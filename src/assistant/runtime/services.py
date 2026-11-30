@@ -181,9 +181,9 @@ class Services:
 
     @cached_property
     def reconciler(self) -> ReconcilerProtocol:
-        """Provide deterministic human-feedback reconciliation, without a model."""
+        """Provide task composition while workflows own review transitions."""
         name = self.config.providers.reconciler
-        return get_plugin("coordination.reconciler", name).TaskReconciler()
+        return get_plugin("coordination.reconciler", name).TaskReconciler(self.config.provider_options[name])
 
     @cached_property
     def curator(self) -> CuratorProtocol:
@@ -268,16 +268,10 @@ class Services:
         name = policy.deep_provider if mode == "deep" else policy.light_provider
         plugin = get_plugin("recommendations.collector", name)
         options = self.config.provider_options.get(name, {})
-        openreview = self.config.provider_options.get("openreview", {})
+        source_options = self.config.provider_options.get("arxiv", {})
         if name == "local":
-            return plugin.Collector(options, openreview, aminer_api_key=self.aminer_api_key)
-        return plugin.Collector(options, openreview)
-
-    @cached_property
-    def openreview(self):
-        """Retrieve separately attributed public discussions without a model call."""
-        from plugins.recommendations.sources.openreview import OpenReviewSource
-        return OpenReviewSource(self.config.provider_options.get("openreview", {}))
+            return plugin.Collector(options, source_options, aminer_api_key=self.aminer_api_key)
+        return plugin.Collector(options, source_options)
 
     @cached_property
     def discovery(self) -> DiscoveryProtocol:

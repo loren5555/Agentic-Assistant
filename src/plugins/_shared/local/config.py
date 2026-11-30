@@ -42,6 +42,8 @@ class LocalSettings(BaseModel):
         "none", "minimal", "low", "medium", "high", "xhigh", "max"
     ] | None = "medium"
     proposer_timeout_seconds: float = 180
+    reconciler_model: str | None = None
+    reconciler_timeout_seconds: float = 180
     organizer_model: str | None = None
     organizer_effort: Literal[
         "none", "minimal", "low", "medium", "high", "xhigh", "max"
@@ -72,7 +74,9 @@ class LocalSettings(BaseModel):
     paper_writer_effort: str = 'medium'
     writer_model: str | None = None
     writer_effort: str | None = None
-    writer_timeout_seconds: float | None = None
+    writer_timeout_seconds: float = 300
+    paper_writer_timeout_seconds: float | None = None
+    feed_writer_timeout_seconds: float | None = None
     brief_model: str | None = None
     brief_effort: str | None = "low"
     brief_timeout_seconds: float = 180

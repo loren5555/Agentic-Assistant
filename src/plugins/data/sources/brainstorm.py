@@ -84,12 +84,16 @@ class BrainstormProcessor:
             if row is None:
                 raise KeyError(f"Missing BrainStorm proposal source: {source.title}")
             current = SourceMaterial.model_validate_json(row[0])
-            if any(entry.key == feedback.key for entry in current.history):
+            if current.feedback_key == feedback.key or any(entry.key == feedback.key for entry in current.history):
                 return current
             if current.fingerprint != source.fingerprint:
                 raise ValueError(f"BrainStorm proposal already changed: {source.title}")
-            current.history.append(feedback)
-            current.supplement = "\n\n".join(filter(None, [current.supplement, feedback.feedback]))
+            current.current_task = feedback.current_task or current.effective_task.model_copy(update={
+                "human_requirements": [feedback.feedback],
+                "accepted_plan": feedback.accepted_plan or current.effective_task.accepted_plan})
+            current.history = []
+            current.feedback_key = feedback.key
+            current.supplement = "\n\n".join(current.current_task.human_requirements)
             current.version += 1
             db.execute("UPDATE candidates SET source=?,pending=1 WHERE id=?", (current.model_dump_json(), current.page_id))
             return current

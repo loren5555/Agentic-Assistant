@@ -72,7 +72,7 @@ class ExperimentWorker:
             "limitations, in the user's language."
             + writing_guidance("For the final report, relate the observed measurements to the approved question.", brief=True)
             + "\n\n" +
-            json.dumps({**scope, "source_material": task.source.context_content}, ensure_ascii=False)
+            json.dumps(task.context_data, ensure_ascii=False)
         )
         started = monotonic()
         self.logger.info("kind=agent provider=codex Starting approved experiment: title=%r.", plan.title)

@@ -18,6 +18,7 @@ from assistant.components.data.workbench.models import WorkbenchItem
 from assistant.components.execution.briefer.models import PaperReadingMetadata
 from assistant.components.recommendations.discovery.models import PaperCandidate
 from logger import trace_call
+from assistant.components.execution.writer.models import Manuscript, WritingRequest
 
 
 @DBOS.step(name="ProposalWorkflows.commission_source")
@@ -34,7 +35,7 @@ async def author(services, source: SourceMaterial, assignment: RetainedArtifact,
     target = None
     ref = assignment.target_page_id
     if not ref and assignment.kind in {"paper", "knowledge"}:
-        ref = await asyncio.to_thread(services.publisher.locate, source, item, assignment)
+        ref = await asyncio.to_thread(services.publisher.locate, source, item.publication_context if item else None, assignment)
     if ref:
         target = await asyncio.to_thread(services.workspace.read_for_writing, ref,
                                          assignment.kind)
@@ -57,7 +58,24 @@ async def author(services, source: SourceMaterial, assignment: RetainedArtifact,
             evidence = await services.evidence.read(PaperCandidate(id=source.page_id, title=assignment.title, url=link), for_writing=True)
             metadata["Primary reading"] = evidence.model_dump(exclude={"process"})
         source = source.model_copy(update={"metadata": metadata})
-    manuscript = await services.writer.write(source, assignment, item, target, approved=approved)
+    if approved:
+        manuscript = Manuscript(content=assignment.content, summary=assignment.summary or assignment.reason,
+                                reading=assignment.reading, evidence_level=assignment.evidence_level or "notes")
+    else:
+        if target:
+            target = {key: value for key, value in target.items() if key not in {"version", "updated"}}
+        materials = {"source": source.context_data, "assignment": assignment.context_data, "target": target}
+        if item:
+            materials.update(proposal=item.proposal.context_data,
+                             result=item.result.context_data if item.result else None,
+                             result_feedback=item.result_feedback)
+        request = WritingRequest(title=assignment.title, format=assignment.kind,
+                                 requirements=assignment.reason + "\n" + assignment.content,
+                                 human_instruction=item.human_instruction if item else source.supplement,
+                                 materials=materials, full_text_verified=source.full_text_verified)
+        manuscript = await services.writer.write(request)
+        if not manuscript.ready_to_publish:
+            raise ValueError(manuscript.missing_material or "Manuscript needs additional evidence")
     reading = manuscript.reading or assignment.reading
     if assignment.kind == "paper":
         reading = reading or PaperReadingMetadata()

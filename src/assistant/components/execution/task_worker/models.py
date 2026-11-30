@@ -27,6 +27,15 @@ class TaskRequest(BaseModel):
     instruction: str
     source: SourceMaterial
 
+    @property
+    def context_data(self) -> dict:
+        """Present one approved work assignment and its relevant references."""
+        return {"task": self.proposal.context_data, "human_instruction": self.instruction,
+                "materials": self.source.context_data}
+
+
+from assistant.components.execution.writer.models import Manuscript
+
 
 class TaskResult(BaseModel):
     """Present the deliverable produced for an approved proposal.
@@ -45,6 +54,8 @@ class TaskResult(BaseModel):
 
     content: str
     manuscripts_written: SkipJsonSchema[bool] = False
+    manuscript: SkipJsonSchema[Manuscript | None] = None
+    research_content: SkipJsonSchema[str] = ""
     artifacts: list[RetainedArtifact] = Field(default_factory=list)
     plan: ExecutionPlan | None = None
     questions: list[str] = Field(default_factory=list)
@@ -53,3 +64,10 @@ class TaskResult(BaseModel):
     )
     action_id: SkipJsonSchema[str] = ""
     process: SkipJsonSchema[ExecutionProcess | None] = None
+
+    @property
+    def context_data(self) -> dict:
+        """Supply completed work without execution bookkeeping."""
+        material = self.model_dump(include={"content", "research_content", "plan", "questions"})
+        material["artifacts"] = [artifact.context_data for artifact in self.artifacts]
+        return material

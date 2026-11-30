@@ -214,7 +214,7 @@ def retained_intake(steps, current):
         return None
     from assistant.components.coordination.organizer.models import OrganizedInformation
     organized = OrganizedInformation.model_validate_json(saved.organization)
-    return saved, PendingWork(work=work, propose=organized.worth_proposing or any(h.workbench_url for h in saved.history))
+    return saved, PendingWork(work=work, propose=organized.worth_proposing or saved.effective_task.accepted_plan is not None)
 
 
 @DBOS.workflow(name="ProposalWorkflows.publish_retained_intake")

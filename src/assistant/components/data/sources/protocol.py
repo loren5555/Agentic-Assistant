@@ -67,11 +67,11 @@ class SourceProcessor(Protocol):
         ...
 
     def apply_feedback(self, source: SourceMaterial, feedback: SourceHistory) -> SourceMaterial:
-        """Append feedback once and reopen the original source.
+        """Replace the effective task once and reopen the original source.
 
         Args:
             source: Original work scope.
-            feedback: Idempotent feedback round and previous result.
+            feedback: Prepared current task and stable feedback receipt.
 
         Returns:
             New or previously updated source version.

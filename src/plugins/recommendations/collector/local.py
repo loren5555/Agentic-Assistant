@@ -1,7 +1,7 @@
 """Refresh research using saved weekly directions and public source tools.
 
 No model is invoked here. Coverage deficits and existing stock order reusable
-queries; OpenReview returns attributed candidates and explicit retrieval limits.
+queries; AMiner and arXiv return attributed candidates and explicit retrieval limits.
 """
 
 from collections import Counter
@@ -15,7 +15,8 @@ from assistant.components.recommendations.collector.policy import age_bucket
 from assistant.components.recommendations.discovery.identity import candidate_identity
 from assistant.components.recommendations.discovery.models import DiscoveryResult
 from plugins.recommendations.sources.aminer import recommend
-from plugins.recommendations.sources.openreview import OpenReviewSource
+from plugins.recommendations.sources.arxiv import ArxivSource
+from assistant.components.recommendations.discovery.source_policy import primary_candidate
 from logger import get_logger, trace_call
 
 
@@ -104,7 +105,7 @@ class Collector:
     def __init__(self, options, source_options, *, aminer_api_key="") -> None:
         """Bind public API tools independently of model settings."""
         self.aminer_api_key = aminer_api_key
-        self.source = OpenReviewSource(source_options)
+        self.source = ArxivSource(source_options)
         self.logger = get_logger("plugins.recommendations.collector.local")
 
     @trace_call("component", "collector.collect")
@@ -124,7 +125,7 @@ class Collector:
             except Exception as error:
                 failures["aminer:rec5"] = f"{type(error).__name__}: {error}"
                 self.logger.warning("AMiner rec5 failed for topic %r: %s.", direction.query, error)
-            directions_to_search = directions[:request.max_queries - 1]
+            directions_to_search = directions[:max(0, request.max_queries - 1)]
         else:
             directions_to_search = directions
         for position, direction in enumerate(directions_to_search, 1):
@@ -137,13 +138,14 @@ class Collector:
                 candidates.extend(found)
                 notes.extend(limits)
             except Exception as error:
-                failures[f"openreview:{position}"] = f"{type(error).__name__}: {error}"
+                failures[f"arxiv:{position}"] = f"{type(error).__name__}: {error}"
                 self.logger.warning(
-                    "OpenReview collection query failed: query=%r error=%s.",
+                    "arXiv collection query failed: query=%r error=%s.",
                     direction.query,
                     error,
                 )
-        candidates = merge_candidates(candidates)
+        candidates = merge_candidates([prepared for candidate in candidates
+                                       if (prepared := primary_candidate(candidate)) is not None])
         self.logger.info(
             "kind=script provider=local Collection completed: candidates=%d source_failures=%d.",
             len(candidates),

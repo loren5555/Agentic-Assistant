@@ -11,6 +11,15 @@ Responsibility:
 from pydantic import BaseModel
 
 
+class PublicationContext(BaseModel):
+    """Supply provenance and destination semantics after workflow authorization."""
+
+    workbench_url: str
+    source_url: str
+    proposal_version: int
+    primary: bool = False
+
+
 class PublicationReceipt(BaseModel):
     """Identify a verified retained outcome.
 

@@ -10,6 +10,7 @@ Responsibility:
 """
 
 from dbos import DBOS
+import json
 from assistant.components.data.sources.models import SourceMaterial
 from assistant.components.data.workbench.models import WorkbenchItem, SUBMIT_EXTERNAL_RESULT
 from assistant.runtime.records import digest
@@ -58,8 +59,9 @@ async def reconcile_feedback(self) -> list[str]:
             continue
         source = SourceMaterial.model_validate(state["source"])
         await queue_feedback(self.proposals, current, source)
-        identity = self.services.reconciler.reconcile(source, current)
-        operation = "reconcile:v2:" + digest(current.page_id + identity.model_dump_json())
+        identity = [current.page_id, source.version, current.publication_key, current.human_review,
+                    current.result_review, current.human_instruction, current.result_feedback]
+        operation = "reconcile:v3:" + digest(json.dumps(identity, ensure_ascii=False))
         urls.append(await invoke(operation, self.proposals.reconcile_item, record["source_key"], source, current))
     logger.info('Feedback collection completed: reconciled=%d.', len(urls))
     return urls
@@ -80,17 +82,25 @@ async def reconcile_item(self, key: str, source: SourceMaterial, item: Workbench
     """
     from assistant.components.coordination.resolver import VersionConflict
     from assistant.workflows.steps.resolution import PendingWork
+    decision = await self.compose_task(source, item)
     try:
-        item = self.apply_reconciliation(source, item)
+        item = self.apply_reconciliation(source, item, decision)
     except VersionConflict as exc:
         return await self.open_resolution(key, source, PendingWork(origin=item, result=item.result), str(exc))
     await self.save_checkpoint(key, source, item)
     return item.url
 
 
-@DBOS.step(name="ProposalWorkflows.apply_reconciliation.v2")
+@DBOS.step(name="ProposalWorkflows.compose_task")
+@trace_call("step", "compose_task")
+async def compose_task(self, source: SourceMaterial, item: WorkbenchItem):
+    """Checkpoint interpretation and retained work before replacing source input."""
+    return await self.services.reconciler.reconcile(source, item)
+
+
+@DBOS.step(name="ProposalWorkflows.apply_reconciliation.v3")
 @trace_call("step", "apply_reconciliation")
-def apply_reconciliation(self, source: SourceMaterial, item: WorkbenchItem) -> WorkbenchItem:
+def apply_reconciliation(self, source: SourceMaterial, item: WorkbenchItem, decision) -> WorkbenchItem:
     """Write feedback first, then close old work; retry either safely.
 
     Args:
@@ -100,7 +110,6 @@ def apply_reconciliation(self, source: SourceMaterial, item: WorkbenchItem) -> W
     Returns:
         Old item marked Superseded or Deprecated.
     """
-    decision = self.services.reconciler.reconcile(source, item)
     current = self.services.workbench.read_item(item.page_id)
     if current.status == decision.status:
         return item.model_copy(update={"status": decision.status})

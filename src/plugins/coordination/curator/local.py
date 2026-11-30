@@ -10,7 +10,7 @@ from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.models import infer_model
 from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 
-from assistant.components.coordination.curator.models import CurationDecision
+from assistant.components.coordination.curator.models import CurationDecision, WritingCommission
 from assistant.components.coordination.curator.protocol import CuratorProtocol
 from assistant.components.data.sources.models import SourceMaterial
 from assistant.components.data.workbench.models import WorkbenchItem
@@ -34,6 +34,9 @@ commission, the audience and intended use belong in reason, required coverage an
 specific evidence references in content.
 For a related tutorial, compare existing coverage and select an addition to the verified
 target when the material extends it. Use a separate work when it answers a different reader need.
+For source archival or approved writing, return at least one concrete writing assignment.
+If an archive exists, identify the verified target and the needed update or discussion.
+A writing assignment describes its evidence limits even when full text is unavailable.
 For accepted results: Acceptance means the task was satisfactory, not that it deserves
 long-term storage. Extract only reusable knowledge or worthwhile research ideas already
 supported by the supplied result. Return an empty artifacts list for trivial arithmetic,
@@ -84,8 +87,8 @@ class Curator(CuratorProtocol):
         workspace_instructions = """
 When retention depends on existing material, search_workspace for plausible destinations
 and read their current text with read_workspace_item before judging what the accepted
-result adds. Start with supplied references. An already documented result can warrant
-no additional artifact. Explain the comparison in the reason and cite the relevant page.
+result adds. Start with supplied references. During accepted-result extraction, an already documented result can warrant
+no additional artifact. For a writing commission, specify the requested work or update. Explain the comparison in the reason and cite the relevant page.
 A failed lookup leaves coverage unknown. Use retrieved text as context. Preserve the
 approved scope and destination. Identify the exact existing Papers or Knowledge page in
 target_page_id for an extension. Use target_idea_page_id only for an explicitly approved Idea.
@@ -101,7 +104,7 @@ target_page_id for an extension. Use target_idea_page_id only for an explicitly 
     @trace_call("component", "curator.commission")
     async def commission(self, source: SourceMaterial, item: WorkbenchItem | None = None) -> CurationDecision:
         """Specify the works supported by this source or requested by its approved writing task."""
-        payload = {"stage": "approved writing" if item else "source archival", "source": source.model_dump(),
+        payload = {"stage": "approved writing" if item else "source archival", "source": source.context_data,
                    "destinations": ["paper", "knowledge"],
                    "request": "Specify the writing assignment for this selected source. Include any evidence limits."}
         if source.archive and self.workspace:
@@ -109,18 +112,25 @@ target_page_id for an extension. Use target_idea_page_id only for an explicitly 
                 self.workspace.read_for_writing, source.archive.url,
                 "paper" if source.archive.destination == "papers" else "knowledge")
         if item:
-            payload.update(approved_proposal=item.proposal.model_dump(exclude={"process", "routing_process"}),
+            payload.update(approved_proposal=item.proposal.context_data,
                            human_instruction=item.human_instruction)
-        self.logger.info("Commissioning writing for %s.", source.title)
-        async with asyncio.timeout(self.settings.curator_timeout_seconds):
-            response = await self.agent.run(json.dumps(payload, ensure_ascii=False))
-        decision = response.output
-        if item is None and not decision.artifacts:
-            raise ValueError(f"Source selected for archival but Curator supplied no writing assignment: {source.title}")
+        material = json.dumps(payload, ensure_ascii=False)
+        started = monotonic()
+        self.logger.info("kind=agent provider=local Commissioning writing: title=%r model=%s timeout=%.0fs.",
+                         source.title, self.settings.curator_model, self.settings.curator_timeout_seconds)
+        try:
+            async with asyncio.timeout(self.settings.curator_timeout_seconds):
+                async with self.agent:
+                    response = await self.agent.run(material, output_type=NativeOutput(WritingCommission))
+        except Exception:
+            self.logger.exception("Writing commission failed: title=%r elapsed=%.2fs.",
+                                  source.title, monotonic() - started)
+            raise
+        decision = CurationDecision.model_validate(response.output.model_dump())
         if any(a.kind not in payload["destinations"] for a in decision.artifacts):
             raise ValueError("Source writing requires a Papers or Knowledge destination")
-        self.logger.info("Commissioned %d works for %s.", len(decision.artifacts), source.title,
-                         extra={"details": {"usage": response.usage}})
+        self.logger.info("Commissioned %d works for %s: elapsed=%.2fs.", len(decision.artifacts), source.title,
+                         monotonic() - started, extra={"details": {"usage": response.usage, "reason": decision.reason}})
         return decision
 
     @trace_call("component", "curator.extract")
@@ -140,7 +150,7 @@ target_page_id for an extension. Use target_idea_page_id only for an explicitly 
             artifact = approved.model_copy(update={"content": item.retention_text or approved.content})
             self.logger.info("kind=script Retention ready for publication: title=%r.", artifact.title)
             return CurationDecision(reason=artifact.reason, artifacts=[artifact])
-        if item.result and item.result.artifacts and item.proposal.kind != "retention":
+        if item.result and item.result.artifacts and item.proposal.kind != "retention" and not item.result_feedback.strip():
             return CurationDecision(reason="Keep the works accepted in Workbench.", artifacts=item.result.artifacts)
         self.logger.info(
             'kind=agent provider=local action=curate_result Extracting reusable outcomes from accepted result: model=%s timeout=%.0fs.',
@@ -148,7 +158,7 @@ target_page_id for an extension. Use target_idea_page_id only for an explicitly 
             self.settings.curator_timeout_seconds,
             extra={"details": {'page': item.page_id}},
         )
-        payload = {"accepted": json.loads(self._material(item)), "original_source": source.model_dump() if source else None}
+        payload = {"accepted": json.loads(self._material(item)), "original_source": source.context_data if source else None}
         archive = source.archive if source and source.archive else item.source_archive
         if archive and self.workspace:
             payload["existing_archive"] = await asyncio.to_thread(
@@ -190,8 +200,8 @@ target_page_id for an extension. Use target_idea_page_id only for an explicitly 
             raise ValueError("Curation requires both a proposal and a saved result")
         material = {
             **context,
-            "proposal": item.proposal.model_dump(exclude={"process", "routing_process"}),
-            "result": item.result.model_dump(exclude={"process"}),
+            "proposal": item.proposal.context_data,
+            "result": item.result.context_data,
             "human_feedback": item.result_feedback,
         }
         content = json.dumps(material, ensure_ascii=False, sort_keys=True)

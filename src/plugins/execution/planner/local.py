@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from time import monotonic
 import asyncio
+import json
 
 from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.messages import ModelMessagesTypeAdapter
@@ -65,7 +66,7 @@ class Planner:
         """
         self.logger.info("kind=agent provider=local Planning approved task: title=%r model=%s.", task.proposal.title, self.model)
         started = monotonic()
-        prompt = task.model_dump_json(exclude={"proposal": {"process", "routing_process"}})
+        prompt = json.dumps(task.context_data, ensure_ascii=False)
         try:
             async with asyncio.timeout(self.settings.planner_timeout_seconds):
                 async with self.agent:

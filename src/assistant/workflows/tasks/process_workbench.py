@@ -179,7 +179,13 @@ async def review_item(self: WorkbenchWorkflows, key: str, state: dict) -> str:
                 item.result = result
                 item = self.read_review(item)
             else:
-                item = self.save_result(source, item, result)
+                if (item.selected_action_id in {"investigate_question", "investigate_literature"}
+                        or getattr(item.proposal, "deliverable_format", "direct") != "direct") and not result.artifacts and result.plan is None:
+                    result = await self.write_result(task, result)
+                if result.questions:
+                    self.request_input(source, item, "\n".join(result.questions))
+                else:
+                    item = self.save_result(source, item, result)
         except VersionConflict as error:
             return await self.open_resolution(key, source, PendingWork(origin=item, result=result), str(error))
         except Exception as error:
@@ -195,7 +201,7 @@ async def review_item(self: WorkbenchWorkflows, key: str, state: dict) -> str:
             return await self.open_resolution(key, source, PendingWork(origin=item, result=item.result), str(exc))
         for position, artifact in enumerate(decision.artifacts):
             identity = f"{item.page_id}:{item.proposal.version}:{item.publication_key}:{position}:{artifact.kind}"
-            approved = (retention and not item.human_instruction.strip()) or bool(item.result and getattr(item.result, "manuscripts_written", False))
+            approved = not item.result_feedback.strip() and ((retention and not item.human_instruction.strip()) or bool(item.result and getattr(item.result, "manuscripts_written", False)))
             try:
                 artifact = await self.write_manuscript(source, artifact, item, approved)
             except VersionConflict as exc:
@@ -318,14 +324,14 @@ async def execute(self: WorkbenchWorkflows, task: TaskRequest, item: WorkbenchIt
         result = await self.services.direct_answer.execute(task)
     elif action == "run_experiment":
         plan = task.proposal.execution_plan
-        if plan is None or not source.history or plan != source.history[-1].accepted_plan:
+        if plan is None or plan != source.effective_task.accepted_plan:
             raise ValueError("Experiment execution requires the human-qualified plan for this source version")
         result = await self.services.experiment.execute(task)
     elif action in {"investigate_question", "investigate_literature"}:
         logger.info("Dispatching approved action: title=%r capability=investigator action=%s.", task.proposal.title, action)
         scope = task.proposal.model_dump(include={"title", "purpose", "action", "plan", "expected_result", "execution_plan"})
         context = [json.dumps({"approved_proposal": scope, "human_instruction": task.instruction,
-                               "original_source": source.model_dump(exclude={"revision"})}, ensure_ascii=False)]
+                               "original_source": source.context_data}, ensure_ascii=False)]
         request = InvestigationRequest(question=task.proposal.action, context=context,
                                        deliverable=task.proposal.expected_result)
         investigator = self.services.literature_investigator if action == "investigate_literature" else self.services.investigator
@@ -363,6 +369,25 @@ async def execute(self: WorkbenchWorkflows, task: TaskRequest, item: WorkbenchIt
         extra={"details": {'workbench': task.workbench_url}},
     )
     return result
+
+
+@DBOS.step(name="ProposalWorkflows.write_result")
+@trace_call("step", "write_result")
+async def write_result(self, task: TaskRequest, result: TaskResult) -> TaskResult:
+    from assistant.components.execution.writer.models import WritingRequest
+    format = getattr(task.proposal, "deliverable_format", "direct")
+    request = WritingRequest(
+        title=task.proposal.title, format="report" if format == "direct" else format,
+        requirements=task.proposal.expected_result, human_instruction=task.instruction,
+        materials={"proposal": task.proposal.context_data,
+                   "source": task.source.context_data,
+                   "research": result.context_data},
+        full_text_verified=task.source.full_text_verified)
+    manuscript = await self.services.writer.write(request)
+    if not manuscript.ready_to_publish:
+        return result.model_copy(update={"questions": [manuscript.missing_material or "Additional source material is needed"]})
+    return result.model_copy(update={"content": manuscript.content, "manuscript": manuscript,
+                                     "research_content": result.content})
 
 
 @DBOS.step(name="ProposalWorkflows.save_error")
@@ -532,7 +557,7 @@ def publish_artifact(self: WorkbenchWorkflows, source: SourceMaterial, item: Wor
         artifact.title[:120],
         extra={"details": {'workbench_page': item.page_id}},
     )
-    receipt = self.services.publisher.publish(source, item, artifact, key)
+    receipt = self.services.publisher.publish(source, item.publication_context, artifact, key)
     logger.info(
         'Retained artifact verified.',
         extra={"details": {'workbench_page': item.page_id, 'url': receipt.url}},
@@ -578,9 +603,10 @@ def check_authorization(self: WorkbenchWorkflows, source: SourceMaterial, item: 
         item: Approval or acceptance snapshot used by the operation.
     """
     current = self.services.workbench.read_item(item.page_id)
-    if current.page_version_ref != item.page_version_ref:
+    same_document = bool(item.document_fingerprint) and current.document_fingerprint == item.document_fingerprint
+    if current.page_version_ref != item.page_version_ref and not same_document:
         raise VersionConflict("The reviewed Workbench document changed before publication.")
-    fields = ("status", "human_review", "publication_key", "selected_action_id", "proposal_version")
+    fields = ("title", "source_url", "status", "human_review", "publication_key", "selected_action_id", "proposal_version")
     if submitted_report is None:
         fields += ("human_instruction", "result_review", "result_feedback")
     if not source_is_current(self, source) or any(getattr(current, field) != getattr(item, field) for field in fields):

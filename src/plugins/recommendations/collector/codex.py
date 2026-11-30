@@ -2,7 +2,7 @@
 
 Input origin: coverage table, current interests, existing stock and prior directions.
 Output destination: attributed candidates plus reusable queries for daily local scans.
-One invocation can adapt its searches. Host code bounds runtime and OpenReview tool
+One invocation can adapt its searches. Host code bounds runtime and arXiv tool
 calls; DBOS checkpoints the complete weekly result for reuse across daily editions.
 """
 
@@ -24,7 +24,8 @@ from plugins._shared.codex.config import CodexSettings
 from plugins._shared.codex.web import run_web_research
 from plugins.recommendations.collector.local import merge_candidates
 from plugins.recommendations._shared.editorial import POOL_LANGUAGE, QUALITY_POLICY
-from plugins.recommendations.sources.openreview import OpenReviewSettings
+from plugins.recommendations.sources.arxiv import ArxivSettings
+from assistant.components.recommendations.discovery.source_policy import primary_candidate
 from logger import get_logger, trace_call
 
 INSTRUCTIONS = (
@@ -32,8 +33,8 @@ INSTRUCTIONS = (
 plan and adapt it to actual search results. Read the supplied breadth-by-age coverage,
 interests, unselected Pool stock and previous directions. Prioritize undercovered areas
 with few usable candidates. Use public web search and the research_sources MCP tools.
-Search OpenReview for public papers and discussions when helpful; use primary paper,
-lab and proceedings pages for web discoveries. Publication age is a separate axis from
+Search arXiv with the source tool; use primary paper, lab, proceedings and publisher
+pages for web discoveries. OpenReview is excluded from acquisition and reading. Publication age is a separate axis from
 research breadth: deliberately seek foundations and older useful work, not only news.
 Explain concrete connections to current interests. Old is not automatically classic;
 multiple indexes do not independently validate a paper. Record limitations and failed
@@ -64,9 +65,9 @@ class Collector:
     """Run one bounded weekly Codex acquisition with read-only source tools."""
 
     def __init__(self, options, source_options) -> None:
-        """Bind CLI settings and validate the public OpenReview tool configuration."""
+        """Bind CLI settings and validate the public arXiv tool configuration."""
         self.settings = CodexSettings.model_validate(options)
-        self.source_options = OpenReviewSettings.model_validate(source_options)
+        self.source_options = ArxivSettings.model_validate(source_options)
         self.logger = get_logger("plugins.recommendations.collector.codex")
 
     @trace_call("component", "collector.collect")
@@ -99,8 +100,7 @@ class Collector:
         server = {
             "command": sys.executable,
             "args": ["-m", "plugins.recommendations.collector.mcp_server"],
-            "env_vars": list(environment)
-            + [self.source_options.username_env, self.source_options.password_env],
+            "env_vars": list(environment),
             "required": True,
         }
         try:
@@ -128,7 +128,8 @@ class Collector:
             failures=failures,
             discovery=DiscoveryResult(candidates=output.candidates, notes=output.notes),
         )
-        result.discovery.candidates = merge_candidates(result.discovery.candidates)[
+        result.discovery.candidates = merge_candidates([prepared for candidate in result.discovery.candidates
+            if (prepared := primary_candidate(candidate)) is not None])[
             : request.max_candidates
         ]
         for candidate in result.discovery.candidates:

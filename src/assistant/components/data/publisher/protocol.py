@@ -2,7 +2,7 @@
 
 from typing import Protocol
 from assistant.components.data.sources.models import SourceMaterial
-from assistant.components.data.workbench.models import WorkbenchItem
+from assistant.components.data.publisher.models import PublicationContext
 from assistant.components.coordination.curator.models import RetainedArtifact
 from assistant.components.data.publisher.models import PublicationReceipt
 from assistant.components.execution.briefer.models import ReadingBrief, ReadingMaterial
@@ -12,11 +12,15 @@ from assistant.components.data.publisher.models import BriefPublicationReceipt
 class PublisherProtocol(Protocol):
     """Publish an accepted artifact without planning or changing review decisions."""
 
+    def publish_recommendation(self, recommendation, key: str) -> str:
+        """Publish a selected article through its destination adapter."""
+        ...
+
     def initialize_schema(self) -> None:
         """Prepare destination publication keys and reading fields."""
         ...
 
-    def locate(self, source: SourceMaterial, item: WorkbenchItem | None, assignment: RetainedArtifact) -> str | None:
+    def locate(self, source: SourceMaterial, item: PublicationContext | None, assignment: RetainedArtifact) -> str | None:
         """Resolve an existing manuscript page for the writing context."""
         ...
 
@@ -24,7 +28,7 @@ class PublisherProtocol(Protocol):
         """Save a grounded source brief before any follow-up proposal."""
         ...
 
-    def publish(self, source: SourceMaterial, item: WorkbenchItem | None,
+    def publish(self, source: SourceMaterial, item: PublicationContext | None,
                 artifact: RetainedArtifact, key: str) -> PublicationReceipt:
         """Save an accepted product with its source provenance.
 
@@ -48,7 +52,7 @@ class ArtifactPublisherProtocol(Protocol):
         ...
 
     def publish(
-        self, item: WorkbenchItem, artifact: RetainedArtifact, key: str,
+        self, item: PublicationContext, artifact: RetainedArtifact, key: str,
     ) -> PublicationReceipt:
         """Save or recover a retained outcome under a stable key.
 
