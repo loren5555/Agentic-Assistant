@@ -256,6 +256,16 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
                     extra={"details": {'id': candidate.id}},
                 )
                 continue
+            missing_categories = [name for name, count in counts.items() if count == 0]
+            if (len(report.selected) < self.settings.minimum_count
+                    and missing_categories and counts[category] > 0):
+                report.rejected[candidate.id] = "Deferred until category coverage has a qualified candidate"
+                self.logger.info(
+                    "Candidate deferred for category coverage: title=%r category=%s missing=%s.",
+                    candidate.title, category, missing_categories,
+                    extra={"details": {"id": candidate.id}},
+                )
+                continue
             if counts[category] >= self.maxima[category]:
                 report.rejected[candidate.id] = f"Daily maximum reached for {category}"
                 self.logger.info(
@@ -303,8 +313,14 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
                 self.mark_selected(entry)
 
         await self.save_report(day, report)
-        self.logger.info("Recommendation run completed: candidates=%d selected=%d published=%d rejected=%d source_failures=%d.",
-                         len(candidates), len(report.selected), len(report.published), len(report.rejected), len(report.source_failures))
+        missing_categories = [category for category, count in counts.items() if count == 0]
+        self.logger.info(
+            "Recommendation run completed: candidates=%d selected=%d minimum=%d maximum=%d "
+            "published=%d rejected=%d source_failures=%d missing_categories=%s.",
+            len(candidates), len(report.selected), self.settings.minimum_count,
+            self.settings.selected_count, len(report.published), len(report.rejected),
+            len(report.source_failures), missing_categories,
+        )
         return report
 
     @DBOS.step(name="ResearchWorkflows.read_preferences")

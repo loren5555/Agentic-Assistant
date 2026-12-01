@@ -33,7 +33,8 @@ runtime:
   recommendations:
     # Manage research directions in Notion under Assistant / Recommendation Tags.
     pool_size: 100
-    selected_count: 5
+    minimum_count: 5
+    selected_count: 10
     reading_budget: 15
     coverage_days: 90
     ages:

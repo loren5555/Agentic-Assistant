@@ -67,13 +67,15 @@ class RecommendationSettings(BaseModel):
 
     Attributes:
         pool_size: Recent visible cache capacity; explicit likes are preserved.
-        selected_count: Maximum selected entries in a daily edition.
+        minimum_count: Preferred minimum selected entries when qualified supply allows.
+        selected_count: Hard maximum selected entries in a daily edition.
         reading_budget: Maximum shortlisted candidates to read per edition.
         exploration: Long-term target weights across core and exploratory fields.
     """
 
     pool_size: int = Field(default=100, ge=10, le=500)
-    selected_count: int = Field(default=5, ge=1, le=10)
+    minimum_count: int = Field(default=5, ge=1, le=10)
+    selected_count: int = Field(default=10, ge=1, le=10)
     reading_budget: int = Field(default=15, ge=1, le=50)
     exploration: dict[str, float] = Field(default_factory=lambda: {
         "Core": .4, "Broader": .3, "Neighboring": .2, "Cross-disciplinary": .1,
@@ -93,6 +95,8 @@ class RecommendationSettings(BaseModel):
         for weights, names in ((self.exploration, BREADTHS), (self.ages, AGES)):
             if set(weights) != set(names) or any(v < 0 for v in weights.values()) or sum(weights.values()) <= 0:
                 raise ValueError(f"Distribution must contain nonnegative weights for {names}, with a positive total")
+        if self.minimum_count > self.selected_count:
+            raise ValueError("minimum_count cannot exceed selected_count")
         return self
 
 
