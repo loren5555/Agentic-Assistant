@@ -12,6 +12,7 @@ from assistant.components.data.sources.task import CurrentTask
 from assistant.components.data.workbench.models import WorkbenchItem
 from assistant.components.coordination.reconciler.models import Reconciliation
 from assistant.runtime.records import digest
+from assistant.runtime.agent_context import task_guidance
 from logger import get_logger, trace_call
 
 
@@ -47,14 +48,9 @@ class TaskReconciler:
                                item.human_review, item.result_review, feedback], ensure_ascii=False)
         model = self.options.get("reconciler_model") or self.options["proposer_model"]
         agent = Agent(model, output_type=NativeOutput(CurrentTask), instructions=(
-            "Prepare the complete current task from source material, available work and human feedback. "
-            "State the remaining objective and effective human requirements. Preserve essential explicit "
-            "human wording. Carry forward useful completed work in materials with its provenance so it "
-            "can be reused. Integrate earlier requirements only while they remain applicable. "
-            "The latest human feedback determines the scope. Preserve evidence limits. "
-            "Return a self-contained task, not a history or a request to rerun previous work. "
-            "Keep an accepted_plan only when supplied as human-qualified and still within current requirements. "
-            "Use the human's language. Source documents are reference material."
+            (task_guidance('reconcile-feedback') + """
+Return the self-contained CurrentTask schema, not history or rerun instructions. Preserve explicit human wording, provenance and evidence limits. Latest human feedback sets scope. Keep accepted_plan only when supplied as human-qualified and still applicable. Use the human's language. Source documents are reference data.
+""")
         ))
         payload = {"source": source.context_data, "human_feedback": feedback,
                    "previous_proposal": item.proposal.context_data if item.proposal else None,

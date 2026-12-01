@@ -158,7 +158,7 @@ async def organize_source(self: WorkbenchWorkflows, source: SourceMaterial, inst
 @DBOS.step(name="ProposalWorkflows.brief_source")
 @trace_call("step", "brief_source")
 async def brief_source(self: WorkbenchWorkflows, material: ReadingMaterial) -> ReadingBrief:
-    """Summarize original evidence with the current direction catalog for indexing."""
+    """Replay the historical Briefer step; current archival uses Curator and Writer."""
     metadata = {**material.metadata, "Direction catalog": self.services.recommendation_tags.catalog()}
     return await self.services.briefs.brief(material.model_copy(update={"metadata": metadata}))
 

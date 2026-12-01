@@ -49,14 +49,14 @@ The implementation does not install/start a host service automatically.
 
 **Deep** delegates one research session to the existing logged-in Codex CLI. It receives
 bounded interest/Pool context and the coverage table, adapts public web queries, and can
-call a read-only OpenReview MCP server. It returns candidates, retrieval limitations
+call the read-only arXiv source MCP tools. It returns candidates, retrieval limitations
 and concrete English queries that the local collector can reuse. Source-tool calls and
 pagination have enforced limits. Native Codex web search is bounded by the session
 expiration and the prompt's budget; its exact number of web calls is not a hard host
 counter. Runtime telemetry records actual tool activity and usage.
 
 **Light** does not call Codex or another model for acquisition. It prioritizes the saved
-weekly queries using current coverage gaps and stock, then calls OpenReview directly.
+weekly queries using current coverage gaps and stock, then calls arXiv; when an AMiner key is configured, it also obtains AMiner recommendations.
 When a weekly plan is unavailable, topic-based bootstrap queries are used and identified
 in their reason. This is a cheap source refresh, not a second autonomous research agent.
 
@@ -71,8 +71,7 @@ fingerprint. Running light and deep on one day saves both batches to the Pool. T
 and its new candidates are available to the next edition. Collection failures are visible in the
 report and do not prevent selecting from existing usable Pool stock.
 
-Collector cost and reading cost are independent. OpenReview candidates use a direct API
-abstract/discussion reader. Other candidates still use the configured evidence reader;
+Collector cost and reading cost are independent. Candidates use the configured evidence reader;
 with `providers.evidence: codex`, daily editorial reading can still consume Codex quota.
 Chinese Pool display preparation and local ranking/assessment also retain their
 configured model usage. Original paper titles are preserved separately from display translations.
@@ -134,61 +133,18 @@ Weekly directions live in `runtime.directory/v2/collector-directions.json`; comp
 acquisition inputs/results and tool telemetry are retained by DBOS. Daily reports keep
 candidate evidence, raw public review notes, reviewer/author attribution and limitations.
 
-## OpenReview scope and account setup
+## Public sources and access limits
 
-The adapter uses API v2 public search and forum notes. A small anonymous public-search
-request succeeded during implementation; the subsequent anonymous forum-detail request
-returned HTTP 403. Configure an OpenReview account in the environment of the process
-running serve to validate public review retrieval on your host:
+OpenReview is excluded from current collection and reading. No OpenReview account or
+source configuration is required. Cached entries can be read using a verified independent
+DOI or primary-source link; entries with only OpenReview links are skipped. Historical
+source identity and stored discussion metadata remain intact.
 
-```bash
-export OPENREVIEW_USERNAME='your-account-email'
-read -rsp 'OpenReview password: ' OPENREVIEW_PASSWORD
-export OPENREVIEW_PASSWORD
-```
-
-Under systemd, use the optional private environment file described in the local service
-guide. Credentials are read by the API tool and never passed to the model as prompt
-content. Only notes explicitly readable by `everyone` are returned, even when an
-account can access private reviews. No private reviewer-assignment content is collected.
-
-Optional source settings:
-
-```yaml
-openreview:
-  venues: []
-  page_size: 50
-  max_pages: 3
-  max_discussions: 40
-  timeout_seconds: 30
-  interval_seconds: 1
-  username_env: OPENREVIEW_USERNAME
-  password_env: OPENREVIEW_PASSWORD
-```
-
-Use exact verified venue IDs to restrict conferences; an empty list searches public
-matching results across venues. API search uses `term`, not a fabricated `query` field.
-Publication-date filtering is applied to bounded search results locally; sparse results
-or exhausted pages are reported as limited coverage. This source is not a claim of
-complete historical conference indexing. Weekly public-web exploration supplements
-historical and cross-disciplinary work that OpenReview cannot supply.
-
-For shortlisted OpenReview papers, the reader uses API v2 and falls back to API v1
-when a historical forum is absent from v2 (not when access is denied). It retrieves the original abstract and
-public thread, retaining note IDs, roles, reply links, timestamps and raw rating scales.
-Official reviews, meta reviews, decisions, author responses and public comments are
-separated. Discussion truncation is explicit. API abstract/thread access does not mean
-the PDF has been read; full_text remains false. Scores across different conferences
-are not averaged, and acceptance does not certify scientific correctness.
-
-The Feed adds reviewer assessment, author responses, unresolved issues and source links.
-Pool Candidate Data preserves discovery provenance and the forum identity. The same
-paper's OpenReview forum/PDF/comment URLs deduplicate to one forum identity; DOI takes
-precedence when known. Cross-platform versions without a shared identifier are not
-silently merged by approximate title alone.
-
-No new Notion columns are required. Existing Candidate Data and Feed report bodies
-carry the added metadata. Existing human feedback and selected flags are preserved.
+Weekly acquisition uses public web search and read-only arXiv source tools. Daily local
+acquisition uses arXiv and optional AMiner recommendations. The configured evidence
+reader opens independent primary sources and reports the material it actually accessed.
+Selected excerpts and a synopsis do not establish verified full-text retrieval. Source
+access failures and coverage limitations remain visible in the result.
 
 ### Recommendation Tags
 

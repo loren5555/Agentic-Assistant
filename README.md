@@ -391,8 +391,8 @@ or moved. It does not automatically reconcile missing output pages.
 
 Collector plans acquisition from interests, current Pool stock and a rolling 90-day
 breadth-by-publication-age table. Weekly Codex exploration uses public web search and
-read-only OpenReview tools, saving concrete directions for six daily local API scans.
-Recommender reads shortlisted primary evidence and public reviews, then publishes only
+read-only arXiv source tools, saving concrete directions for six daily local API scans.
+Recommender reads shortlisted independent primary evidence, then publishes only
 qualified selections directly to Research Feed. Optional likes personalize the newspaper;
 only explicit Follow Up requests enter the proposal/Workbench path.
 
@@ -407,12 +407,12 @@ Sunday 07:00 deep and Monday-Saturday 07:00 light schedules collect before selec
 one shared daily edition. Successful collection is reused within its ISO week/day.
 Quality remains a gate; the default five-item edition is a maximum, not a quota.
 Discovery Pool remains a Chinese quick-skim cache; selected Feed reports stay English.
-Public reviews preserve reviewer/author roles, raw scales, reply links and limitations.
+Existing discussion metadata preserves reviewer/author roles and source limitations when supplied.
 
-See [collection policy, OpenReview account setup and costs](docs/research-collection.md),
+See [collection policy, public sources and costs](docs/research-collection.md),
 the [newspaper sequence diagram](docs/newspaper-sequence.md), and editable
 [information-flow.drawio](information-flow.drawio). Collector cadence does not cap the
-separate configured model costs of ranking, assessment or non-OpenReview evidence reading.
+separate configured model costs of ranking, assessment or primary-source evidence reading.
 
 ## Schedules, inspection and recovery
 
@@ -472,8 +472,16 @@ Logger thresholds are configured in `src/logger/base_config.py`. Runtime traces 
 recommendation reports live in the v2 runtime directory. Provider-reported token usage
 is logged; cached input tokens are a subset of input tokens.
 
-Agent verification scripts and their running instructions live under `.agents/`.
-User acceptance follows the commands and observable Notion transitions above.
+Optional file logging is disabled by default. `BaseConfig.file_log_dir` defaults to
+`data/assistant/logs`; callers can override it when using another runtime location.
+Existing logs are preserved when changing this default.
+
+Internal development and verification materials live outside the project in
+`~/.local/share/agentic-assistant-dev/work/`; dated historical archives and their
+recovery manifests live in the sibling `~/.local/share/agentic-assistant-dev/archive/`
+directory. See [AGENTS.md](AGENTS.md) for
+the working agreement. User acceptance follows the commands and observable Notion
+transitions above.
 
 ## Code map
 
@@ -587,6 +595,8 @@ entire text. Empty notebooks are valid. You can inspect the notes without editin
 them. Existing active per-entry memories are consolidated into a role notebook on first use.
 
 ### Writing guidance for reader-facing outputs
+
+Find and edit each research task in the [instruction directory](src/assistant/instructions/README.md). Local and Codex implementations share the same task requirements.
 
 Edit the [project writing instructions](src/assistant/instructions/researcher-style-writing.md)
 to change how agents explain findings in Chinese and English. Writer, Investigator,

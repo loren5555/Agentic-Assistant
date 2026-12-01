@@ -29,5 +29,5 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = ["assistant", "plugins", "logger"]
-source-include = ["CHANGELOG.md", "information-flow.drawio", "docs/**", "deploy/**"]
+source-include = ["AGENTS.md", ".ignore", "CHANGELOG.md", "information-flow.drawio", "docs/**", "deploy/**"]
 source-exclude = ["/src/assistant/config.yaml"]

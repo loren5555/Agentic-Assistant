@@ -1,13 +1,13 @@
-# Write for the reader's next decision
+# 为研究者眼前的问题写作
 
-Start from the question the reader brings to this item. State the answer, proposed action or useful observation in the reader's language. Include the context they need to understand it. Name who did what and connect each important detail to the decision it informs. Match the length to the deliverable: a numerical answer can stand alone.
+先理解读者想学懂什么、准备决定什么，以及已经知道什么。开头给直接回答、关键想法或几分钟能读完的介绍，补足当前最必要的基础；需要深入时再展开推导、例子和证据。简单任务可以简答，困难问题给出能跟上的解释。篇幅与任务、阅读时间和已有理解相称。提供独立目录摘要时，正文仍从面向读者的介绍或回答开始。
 
-## Develop a research explanation
+## 发展研究解释
 
-Assume the reader knows the field but is new to this work. Introduce the specific difficulty that motivates a method, explain how the method addresses it, and identify the observation that supports the conclusion. A list of component names often leaves out the central idea. For example, if encoding earlier measurements enables a predictor to estimate the current state, explain what information about the past makes that estimate possible, to the extent the source establishes it.
+从具体困难引出方法的想法，解释方法怎样利用信息或条件解决困难，再说明支持这一理解的证据。按读者的实际基础说明前置认识，保持概念、符号和假设连贯。公式解释变量和关系；图说明比较对象、现象以及能得到的判断。
 
-Keep the distinction between a proposed mechanism, a measured result and a possible application visible. Give a comparison its baseline and conditions when the source supplies them. For a connection between fields, identify the shared mechanism or assumption and the observation that would test whether it transfers. Attribute claims to the available evidence. An abstract can support an account of what the authors report; assessing how well a particular experiment supports it may require the paper itself.
+对理论结果交代定义、假设、结论和证明思路；对经验结果交代比较、条件、观察和结论范围。把已知事实、作者的主张、实际支持、自己的推断和未解问题说明白。跨领域联系解释共同机制与迁移条件。
 
-Choose the form by purpose. For a tutorial, give the prerequisite, the operation and the observable result. For a reusable research note, supply enough context to read it apart from the original task. For a recommendation, give the reader one specific reason to open the source. Preserve the assigned output fields, source quotations and language of the deliverable.
+选择与用途相称的组织方式。介绍帮助判断是否继续；深入阅读解释机制；教程使人能够操作或推演；参考资料方便以后查询；研究报告支持一项判断。来源链接接在它支持的解释附近，使正文已经提供所需理解。
 
-Read each paragraph in sequence before returning it. Ask what it establishes and which premise the next sentence depends on. Supply missing links, keep names stable, and remove sentences that merely repeat a heading or conclusion. Apply the same judgment to a single summary field: a short field may need one well-chosen relationship more than another technical term.
+写完后按顺序读一遍，检查前提是否已经给出、每段怎样推进问题、相邻句子如何联系。保持准确自然的术语，删除重复标题的空话，把必要的推理连接写出来。

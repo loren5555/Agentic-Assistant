@@ -152,8 +152,8 @@ for mode in ("deep", "light"):
     JOB_HELP[f"recommend-papers-{mode}"] = {
         "help": f"Collect research in {mode} mode, then publish today's edition.",
         "description": (
-            "Deep: weekly Codex acquisition with web/OpenReview tools and reusable queries.\n"
-            "Light: local OpenReview queries using weekly directions and coverage gaps.\n"
+            "Deep: weekly Codex acquisition with web/arXiv tools and reusable queries.\n"
+            "Light: local arXiv/optional AMiner queries using weekly directions and coverage gaps.\n"
             "Both modes await acquisition before the same quality-gated daily edition."
         ),
         "epilog": """Cadence and durability:
@@ -161,7 +161,7 @@ for mode in ("deep", "light"):
   Both modes share the daily edition identity. Repeated submissions reuse progress.
   Distribution targets combine breadth and paper age over the last 90 days.
   Source failures are reported; existing Pool candidates remain eligible.
-  Local collection calls no model; subsequent non-OpenReview reading may still use Codex.
+  Local collection calls no model; subsequent primary-source reading may still use Codex.
 
 Examples:
   python -m assistant run recommend-papers-deep

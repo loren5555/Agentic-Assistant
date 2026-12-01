@@ -1,0 +1,97 @@
+# Research assistant task instructions
+
+Edit the Markdown for the help you want to change. These files are the maintained research
+requirements used by the normal application entry points; provider Python code retains
+output schemas, tools, permissions, budgets and execution handling. The same task file
+is used when local and Codex providers implement the same responsibility.
+
+| Help | Task file | Application responsibility |
+| --- | --- | --- |
+| Understand an input | [organize-input](organize-input.md) | Organizer |
+| Propose outstanding work | [propose-task](propose-task.md) | Proposer |
+| Review exploration candidates | [assess-exploration](assess-exploration.md) | Proposer Assessor |
+| Select a capability | [route-task](route-task.md) | Router, local / Codex |
+| Explore research connections | [explore-research](explore-research.md) | BrainStorm |
+| Investigate a public question | [investigate-question](investigate-question.md) | Investigator, local / Codex |
+| Commission literature research | [investigate-literature](investigate-literature.md) | AMiner Investigator |
+| Prepare a reviewable plan | [plan-task](plan-task.md) | Planner, local / Codex |
+| Complete approved work | [complete-task](complete-task.md) | TaskWorker |
+| Answer from available material | [answer-question](answer-question.md) | DirectAnswer |
+| Run an approved experiment | [run-experiment](run-experiment.md) | ExperimentWorker |
+| Suggest research directions | [propose-direction](propose-direction.md) | DirectionProposer |
+| Arrange durable contributions | [curate-results](curate-results.md) | Curator |
+| Write a manuscript | [write-manuscript](write-manuscript.md) | Writer, local / Codex |
+| Incorporate feedback | [reconcile-feedback](reconcile-feedback.md) | Reconciler |
+| Continue after source changes | [resolve-change](resolve-change.md) | Resolver |
+| Learn lasting preferences | [revise-role-memory](revise-role-memory.md) | MemoryReviewer |
+| Collect weekly research leads | [collect-research](collect-research.md) | Codex Collector |
+| Discover public material | [discover-research](discover-research.md) | Discovery |
+| Read candidate evidence | [read-evidence](read-evidence.md) | EvidenceReader |
+| Evaluate reading value | [assess-recommendation](assess-recommendation.md) | Recommender |
+| Rank available candidates | [rank-candidates](rank-candidates.md) | Recommender Rank |
+| Prepare Chinese browsing text | [translate-pool](translate-pool.md) | Pool translator |
+| Match research directions | [tag-directions](tag-directions.md) | Readers and Pool translator |
+
+[project-agent](project-agent.md) supplies the common research purpose to the main
+research roles. [researcher-style-writing](researcher-style-writing.md) has an introductory
+section for compact guidance and subsequent sections for full writing guidance. Writer
+also loads [paper](write-paper.md), [knowledge](write-knowledge.md),
+[report](write-report.md) or [feed](write-feed.md) requirements for the requested format.
+The introduction belongs at the start of manuscript `content`; catalog `summary` serves
+quick browsing separately.
+
+Recommendation helpers share [quality](recommendation-quality.md) and
+[Chinese Pool language](pool-language.md) guidance. Deterministic local collection does
+not invoke a model. Pure tag/field policies and preference review use their own focused
+guidance. Existing personal Organizer and Proposer notebooks remain scoped to those roles;
+current explicit requirements take priority. Editing these files does not rewrite notebooks,
+old outputs or saved DBOS results. Existing agents may retain loaded instructions until
+normal service restart; completed durable steps continue to reuse checkpointed results.
+
+The legacy Briefer and its DBOS step names remain available for historical replay. Current
+source archival uses Curator → Writer → Publisher. Historical model classes and stored
+research data are retained.
+
+Short Feed introductions can use partial primary evidence in eligible categories. Publication
+still requires accessible primary excerpts, a qualified assessment and a ready manuscript.
+Mainline Deep Read still requires independently verified complete text; the current Codex
+evidence reader returns selected excerpts and forces `full_text=false`. A useful short lead
+does not bypass this gate. Newest-item categories retain their date requirements.
+
+## Discussion numbers
+
+| Number | Editable task or retained boundary |
+| --- | --- |
+| P01 | [organize-input](organize-input.md) |
+| P02 | [propose-task](propose-task.md) |
+| P03 | [assess-exploration](assess-exploration.md) |
+| P04 | [route-task](route-task.md) |
+| P05 | [explore-research](explore-research.md) |
+| P06 | [investigate-question](investigate-question.md) |
+| P07 | [investigate-literature](investigate-literature.md) |
+| P08 | [plan-task](plan-task.md) |
+| P09 | [complete-task](complete-task.md) |
+| P10 | [answer-question](answer-question.md) |
+| P11 | [run-experiment](run-experiment.md) |
+| P12 | [propose-direction](propose-direction.md) |
+| P13 | [curate-results](curate-results.md) |
+| P14 | [write-manuscript](write-manuscript.md) |
+| P15 | [reconcile-feedback](reconcile-feedback.md) |
+| P16 | [resolve-change](resolve-change.md) |
+| P17 | [revise-role-memory](revise-role-memory.md) |
+| P18 | [collect-research](collect-research.md) |
+| P19 | [discover-research](discover-research.md) |
+| P20 | [read-evidence](read-evidence.md) |
+| P21 | [assess-recommendation](assess-recommendation.md) |
+| P22 | [rank-candidates](rank-candidates.md) |
+| P23 | [translate-pool](translate-pool.md) |
+| P24 | Historical Briefer; retain DBOS replay bindings, no new task body. |
+| P25 | [project-agent](project-agent.md) |
+| P26 | [researcher-style-writing](researcher-style-writing.md) |
+| P27 | [write-paper](write-paper.md) |
+| P28 | [write-knowledge](write-knowledge.md) |
+| P29 | [write-report](write-report.md) |
+| P30 | [write-feed](write-feed.md) |
+| P31 | Existing personal notebooks retained in their established scope; no bulk rewrite. |
+| P32 | [Quality](recommendation-quality.md) and [Pool language](pool-language.md) |
+| P33 | [tag-directions](tag-directions.md) |

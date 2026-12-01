@@ -1,0 +1,25 @@
+# Default text/file discovery boundaries; explicit reads still require judgment.
+/.git/
+/.venv/
+/.agents/
+/.aws/
+/.codex/
+/.vscode/
+/data/
+/state/
+/dist/
+/build/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.pyright/
+*.egg-info/
+/src/assistant/config.yaml
+.env
+.env.*
+!.env.example
+/failure-inspection*.html
+/docs/*blind-comparison*.md
+/docs/superpowers/

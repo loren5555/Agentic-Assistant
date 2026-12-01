@@ -5,6 +5,7 @@ when the item is saved. Publishing or classifying a paper contributes no votes.
 """
 
 from pydantic import BaseModel, Field
+from assistant.runtime.agent_context import load_instructions
 
 
 class DirectionTag(BaseModel):
@@ -13,11 +14,6 @@ class DirectionTag(BaseModel):
     existing_id: str = ""
 
 
-TAG_INSTRUCTIONS = """
-Classify the supplied reading into zero to three durable research directions.
-For an applicable catalog entry use its exact existing_id and name, including
-when the source uses a synonym. Consider paused entries when matching subjects.
-For an uncovered direction supply a concise name, a reusable scope definition
-and an empty existing_id. Methods, datasets and author keywords remain searchable
-keywords. If the available text gives no reliable direction, return an empty list.
+TAG_INSTRUCTIONS = load_instructions("tag-directions") + """
+Classify into zero to three directions. Use exact catalog existing_id and name, including paused entries and synonyms. For an uncovered direction return a reusable definition and empty existing_id. Return an empty list when evidence is insufficient.
 """

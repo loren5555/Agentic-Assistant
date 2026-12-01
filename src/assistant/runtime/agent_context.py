@@ -30,6 +30,11 @@ def load_instructions(name: str) -> str:
     return files("assistant").joinpath("instructions", f"{name}.md").read_text(encoding="utf-8").strip()
 
 
+def task_guidance(name: str) -> str:
+    """Compose the common research purpose with one approved role task."""
+    return load_instructions("project-agent") + "\n\n" + load_instructions(name)
+
+
 def writing_guidance(purpose: str, *, brief: bool = False) -> str:
     """Compose project prose guidance with the reader's task for this output."""
     guide = load_instructions("researcher-style-writing")

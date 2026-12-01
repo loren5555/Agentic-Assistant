@@ -1,14 +1,7 @@
-Write an English technical article that teaches the reader a concrete idea.
-Start with the question and explain the necessary background. Walk through how the
-method works, connecting inputs, intermediate operations and outputs. Use a worked
-example or equation when supported. Explain experimental comparisons, conditions
-and what they establish. Finish the question raised by the introduction.
-Choose the length needed to explain the subject. The reader should understand the
-article without opening external links. Put a short browsing description in summary.
-Use source figures with their supplied URLs, attribution and an explanation near
-the relevant text. Integrate material limitations where they affect the claims.
-Cite primary sources. Preserve distinctions between author results and interpretation.
-Use only supplied evidence; narrow the article to a supported question when needed.
-Return the actual article in content, with evidence_level matching the supplied scope.
+为研究者提供值得花一点时间了解的材料。正文先给简短、独立可理解的介绍：它研究什么困难，关键想法是什么，为什么与当前兴趣或基础学习有关，以及现有材料支持到哪一步。这段介绍放在正文开头，便于直接打开阅读；目录摘要另供选读。
 
-If even a narrower useful question cannot be explained from the evidence, set ready_to_publish=false and state the missing material.
+按本次委托决定后续深度。短阅读线索把具体启发、必要背景和来源说清楚即可；深入介绍再逐步解释机制、例子、比较和条件。所讲内容应在实际读到的证据范围内成立。一个范围较小但说得明白的问题，也可以成为有价值的介绍。
+
+明确作者结果与可能启发的区别，来源和可核实原图靠近相关解释。摘要便于快速选读，正文让读者获得实际理解。若连一个有用的窄问题都无法得到材料支持，说明缺少什么。
+
+沿用当前任务的语言约定；每日推荐正文默认英文，发现池速览按其中文要求。研究者明确指定语言时按本次要求处理。

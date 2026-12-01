@@ -248,7 +248,7 @@ class Services:
 
     @cached_property
     def briefs(self) -> BriefWriterProtocol:
-        """Provide grounded capture organization."""
+        """Provide the historical Briefer for durable step replay."""
         name = self.config.providers.briefs
         plugin = get_plugin("execution.briefer", name)
         service = plugin.Briefer(self.config.provider_options[name])

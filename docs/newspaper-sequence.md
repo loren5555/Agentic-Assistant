@@ -9,7 +9,7 @@ sequenceDiagram
     participant Collector
     participant Codex as Weekly Codex Harness
     participant Local as Daily Local Collector
-    participant Sources as OpenReview API and Public Web
+    participant Sources as arXiv, optional AMiner and Public Web
     participant Pool as Discovery Pool
     participant Editor as Recommender
     participant Feed as Research Feed
@@ -29,7 +29,7 @@ sequenceDiagram
         alt Deep mode
             Collector->>Codex: Delegate adaptive acquisition
             loop Within time and source-tool budgets
-                Codex->>Sources: Search web or call read-only OpenReview tools
+                Codex->>Sources: Search web or call read-only arXiv tools
                 Sources-->>Codex: Public metadata and attributable evidence
             end
             Codex-->>Collector: Candidates, limitations and reusable directions
@@ -37,7 +37,7 @@ sequenceDiagram
         else Light mode
             Collector->>Local: Prioritize saved queries using gaps and stock
             loop Within query and pagination budgets
-                Local->>Sources: Search public OpenReview papers
+                Local->>Sources: Search arXiv; optional AMiner recommendations
                 Sources-->>Local: Metadata or explicit source failure
             end
             Local-->>Collector: Candidates and retrieval limits
@@ -59,9 +59,9 @@ sequenceDiagram
         Daily->>Pool: Read current eligible entries
         Pool-->>Editor: Available candidates
         Editor->>State: Read soft breadth-by-age coverage targets
-        Editor->>Sources: Read shortlisted public abstracts and review threads
-        Sources-->>Editor: Reviews, author replies, decisions and access limits
-        Note over Editor,Sources: Non-OpenReview reading uses its configured provider
+        Editor->>Sources: Read shortlisted independent primary sources
+        Sources-->>Editor: Source excerpts, synopsis, provenance and access limits
+        Note over Editor,Sources: Primary-source reading uses its configured provider
         Editor->>Editor: Assess relevance, evidence and reading value
         Editor->>Feed: Publish only qualified selections
         Feed-->>State: Record confirmed publication and age-at-recommendation

@@ -46,7 +46,7 @@ class BaseConfig:
     file_log_mode: str = "a"
     file_log_encoding: str = "utf-8"
     file_log_level: int | str = logging.NOTSET
-    file_log_dir: Path | str = ".agents/logs"
+    file_log_dir: Path | str = "data/assistant/logs"
     file_log_name: str = "assistant.log"
     file_log_path: Path = field(init=False)
 

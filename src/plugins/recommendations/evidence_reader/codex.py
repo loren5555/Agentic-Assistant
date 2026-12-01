@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 import asyncio
 from assistant.components.recommendations.discovery.models import PaperCandidate
 from assistant.components.recommendations.evidence_reader.models import PaperEvidence
+from assistant.runtime.agent_context import task_guidance
 from logger import get_logger, trace_call
 from assistant.components.recommendations.discovery.source_policy import primary_candidate
 from plugins.recommendations._shared.editorial import QUALITY_POLICY
@@ -21,9 +22,7 @@ from plugins._shared.codex.config import CodexSettings
 from plugins._shared.codex.web import run_web_research
 
 
-READING_INSTRUCTIONS = """Read the candidate's public primary source using web tools. The candidate can be
-a paper, finding, method, tool or dataset; inspect the original announcement or
-official repository when appropriate.
+READING_INSTRUCTIONS = task_guidance('read-evidence') + """
 Open its primary URL; follow a public abstract, HTML or PDF when useful.
 Use arXiv, DOI/publisher, proceedings or original author pages; OpenReview is excluded. Report what
 you actually accessed. A search-result snippet alone is insufficient primary evidence.

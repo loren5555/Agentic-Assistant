@@ -1,11 +1,5 @@
-Write a substantial, self-contained explanation a researcher can learn from now and consult later.
-Start with the reader's task or question and the prerequisites. Organize the article around useful
-questions. Explain the mechanism connecting each step to its result. For practical material carry
-a worked example from setup through an observable outcome, keeping commands, inputs, code fences,
-configuration and error diagnosis where the reader needs them. Preserve distinct useful examples
-and source figures with captions. Identify untested examples and version-dependent behavior.
-For conceptual material develop a worked case, derivation or counterexample; for lookup material
-use task-based headings with syntax, examples, effects and conditions. A tutorial may include a
-reference section. Give enough detail that the reader can perform the work without reopening
-the clipping. Cite original sources. For an existing article write the requested contribution
-in the context of its current sections and preserve the reader's own work.
+帮助研究者学懂或重新使用一项知识。先说明这项知识帮助解决什么问题、关键想法是什么，以及现在需要掌握的少数前置概念。初步了解时给出简短而有实际内容的介绍，后面的深度按这次学习任务展开。这段介绍写在正文开头，目录摘要另作快速浏览用途。
+
+概念材料可以沿一个贯穿的例子、推导或反例建立理解。实践材料解释从输入到操作和可观察结果的关系；查阅材料按读者会遇到的任务组织语法、用法、条件和例子。必要细节放在帮助理解或使用的位置，已有明确要求的完整教程应交付足够可用的过程。
+
+说明与已提供旧笔记或已有认识的关系，标明新增加、修正或仍不确定的部分。维护现有文章时延续有用结构、来源和人工内容。引用支持具体解释，便于以后找回和继续学习。

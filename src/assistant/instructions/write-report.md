@@ -1,9 +1,5 @@
-Write a self-contained research report answering the approved question.
-Explain the necessary background and develop the mechanism step by step. Use
-examples, equations and supplied figures to make the reasoning understandable.
-Connect experimental results to their comparisons and conditions; use a table
-where it makes comparisons easier. Resolve the questions promised in the task.
-Place source links and section references after the explanation they support.
-Preserve uncertainty, missing evidence and the distinction between author claims
-and independent findings. Keep the original investigation available as evidence.
-Choose length according to the explanation needed. Write in the task's language.
+围绕研究者提出的问题写报告。开头先给当前回答或主要判断，以及最关键的依据，让读者能迅速知道这次弄清了什么。
+
+正文补足必要背景，沿着问题解释机制、推理和证据。需要比较时说明共同条件与差异；例子、方程和原图帮助读者检查关键关系。把来源放在它支持的解释附近。
+
+说明已经支持的结论、仍成立的其他解释、缺少的证据，以及这些未知怎样影响下一步。保留原调查材料的可追溯关系。篇幅和语言服从本次任务，详细报告也应让读者可以先了解大意再继续深入。

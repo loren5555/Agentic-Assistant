@@ -27,5 +27,5 @@ class MemoryReviewer:
         prompt = json.dumps({"human_review": feedback.model_dump(), "prior_observations": earlier,
                              "current_notes": {n.role: n.content for n in notes}}, ensure_ascii=False)
         async with asyncio.timeout(self.timeout), self.agent:
-            result = await self.agent.run(prompt, instructions=instructions)
+            result = await self.agent.run(prompt, instructions=instructions + "\nMaintain only supplied Organizer and Proposer notebooks, within 4,000 characters each. Return complete text for changed roles, null for unchanged roles, empty string when last preference is withdrawn. Put provenance and reason in review result. Application owns permissions, tools, role definitions and approval requirements.")
         return result.output

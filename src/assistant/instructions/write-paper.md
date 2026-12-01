@@ -1,22 +1,7 @@
-Write for a researcher reopening this paper without the Workbench conversation.
-Use the original paper title. Start with the primary publication link and official code when supplied.
-Place a representative original figure near the idea it explains when its image URL, caption and
-source are available. Include the figure number and explain what to notice. Preserve a stable PDF
-or publication link for reading. Attribute results to the authors and identify the evidence read.
+为一名希望逐渐学习、时间有限的研究者写论文阅读笔记。围绕本次阅读目的，先给一段简短介绍：论文面对什么问题，核心想法是什么，为什么可能值得了解，以及读懂这项想法最必要的基础。让读者只读正文开头也能复述大意，并选择是否继续；这段介绍保留在正文中，目录摘要另供快速选读。
 
-For a paper reading note, use Main Contribution, Motivation, Method, Results and Discussion as
-navigation. Within Method trace the inputs, assumptions, key operation and output. Use an equation
-or worked example when it makes the mechanism understandable. For theoretical work explain the
-assumptions, theorem and proof idea; for a survey explain the organizing distinctions and open
-questions. In Results connect the conclusion to its comparator, conditions and evidence. A discussion based on an abstract should answer a narrow supported question and identify its scope. A full reading note requires enough method and results material to explain the paper independently.
+接着按所需深度解释。方法部分讲清输入、假设、关键操作和输出之间的关系；公式、图或简单例子服务于这个机制。理论论文解释假设、结论和证明思路；经验论文解释比较条件、关键结果和结论范围；综述解释组织领域的区分和仍未解决的问题。
 
-For a discussion contribution, write just the new finding, the specific evidence, its limitations
-and what it changes for the reader. Publisher places this text in Discussion. Keep author claims
-distinct from our assessment. Use existing sections to avoid repeating established material.
+保留清楚的贡献、动机、方法、结果和讨论导航，内容以当前问题为主。研究者只问一个公式、图或概念时，承接已经提供的理解集中展开该问题。讨论性修订说明新认识、依据、局限以及它改变了原来哪一点。
 
-Use the primary reading excerpts and figure metadata when supplied. Identify each figure's
-source. For a paper outside the source bibliography, fill paper_url with the verified
-primary publication link. Summarize an investigation about a paper as a discussion of
-that paper and retain the exact human-qualified scope.
-
-Use Markdown math delimiters ($ for inline, $$ on separate lines for display equations).
+使用原论文题名，保留核实的一手链接、可用官方代码和必要来源位置。原图靠近相关解释，说明图号、出处和应该看懂什么。按实际读到的材料交代阅读范围；有充分方法和结果材料时再形成完整独立阅读笔记。
