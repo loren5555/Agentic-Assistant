@@ -220,7 +220,6 @@ class BriefPublisher(BriefPublisherProtocol):
                     updated = client.pages.update(page_id=capture.page_id,
                                                  properties={"Agent In Papers": {"checkbox": True}})
                     if self.record_maintenance:
-                        from assistant.components.data.version import PageVersion
                         self.record_maintenance(PageVersion.from_notion(source, "Agent Version"),
                                                 PageVersion.from_notion(updated, "Agent Version"))
                     source = client.pages.retrieve(page_id=capture.page_id)
