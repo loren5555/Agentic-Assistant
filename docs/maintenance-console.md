@@ -16,7 +16,7 @@ or additional server. For another computer, use the SSH forwarding instructions 
 
 | View | What to inspect | What to do |
 | --- | --- | --- |
-| 运行概览 | Last-24h executions/completions, all-time running/error roots, recent runs, next scheduled jobs and queue totals | Open a saved execution or jump into management |
+| 运行概览 | Focused paper leads, last-24h executions, running/error roots, recent runs and upcoming jobs | Open a paper, its watched Idea or a saved execution |
 | 任务编排 | Desired schedules, enabled/synchronized state, next runs and available workflows | Create/edit/pause/enable/delete a recurring plan or submit one run |
 | 执行记录 | Real execution states, saved inputs, results, errors, steps and parent/child references | Filter, resume/cancel, preview and delete selected terminal records |
 | Agent 调用 | Persisted provider invocations, recorded model, tokens and tools | Open the owning business step |
@@ -24,6 +24,11 @@ or additional server. For another computer, use the SSH forwarding instructions 
 Execution details show business actions and results from the task and its children.
 The Agent list uses traces saved at the originating step. Providers that did not
 save telemetry contribute no call row. Opening a report reads local history. Notion remains the interface for proposal approval, feedback and acceptance.
+
+The console's **你可能关心** reads the last saved focused edition. It shows the Shanghai edition
+date, marks earlier editions **往期**, and identifies source failures. Open a paper
+or its Idea from the card, or copy the paper link to your capture workflow.
+[Set up the Notion Dashboard and Idea watches](../README.md#follow-an-idea-for-focused-paper-leads).
 
 ## Arrange daily jobs
 

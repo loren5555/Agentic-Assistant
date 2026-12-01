@@ -10,6 +10,8 @@ from dataclasses import asdict, is_dataclass
 from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
+import sqlite3
+from zoneinfo import ZoneInfo
 
 from dbos import DBOS, WorkflowStatus
 from pydantic import BaseModel
@@ -23,6 +25,19 @@ from .presentation import error_message
 from .metadata import RunFilters
 
 logger = get_logger("runtime.service.monitoring")
+
+
+def focused_overview(index):
+    """Serve the latest saved edition even if today's scheduled run has yet to finish."""
+    try:
+        edition = index.focused_edition()
+    except (OSError, sqlite3.Error, ValueError):
+        logger.exception("Could not read the local focused paper edition.")
+        return {"status": "unavailable", "failures": ["storage"]}
+    if edition is None:
+        return {"status": "idle"}
+    today = datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
+    return {**edition.model_dump(mode="json"), "stale": edition.day < today}
 
 
 def document(value):
@@ -125,6 +140,7 @@ def routes(application, metadata, respond):
                 )["counts"],
                 "schedules": document(await DBOS.list_schedules_async()),
                 "resolutions": await asyncio.to_thread(metadata.pending_resolutions),
+                "focused_papers": await asyncio.to_thread(focused_overview, application.tasks.index),
                 "queues": await asyncio.to_thread(metadata.queues),
             }
         )

@@ -67,7 +67,12 @@ async def dispatch(self: TaskWorkflows, job: str, day: str, page_id: str | None 
                     "recommend-papers-deep": "deep",
                     "recommend-papers-light": "light",
                 }[job]
-                output = await self.research.daily_newspaper(day, collection_mode)
+                try:
+                    output = await self.research.daily_newspaper(day, collection_mode)
+                except Exception:
+                    await self.research.finish_focused_papers(day)
+                    raise
+                await self.research.finish_focused_papers(day)
                 logger.info(
                     "Recommendation result: demo=%s selected=%d published=%d rejected=%d source_failures=%d pending_recovery=%d.",
                     output.demo,

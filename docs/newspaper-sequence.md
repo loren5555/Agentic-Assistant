@@ -4,6 +4,7 @@
 sequenceDiagram
     autonumber
     participant Schedule as DBOS Schedules
+    participant Dispatch as Recommendation Dispatch
     participant Daily as Daily Newspaper Workflow
     participant State as Local Checkpoints and Coverage
     participant Collector
@@ -13,12 +14,20 @@ sequenceDiagram
     participant Pool as Discovery Pool
     participant Editor as Recommender
     participant Feed as Research Feed
+    participant Focus as Focused Papers Workflow
+    participant Ideas as Notion Ideas
+    participant Dashboard as Notion Dashboard
+    participant Archive as Focused Research Feed
+    participant Console as Console Overview
 
     alt Sunday schedule
-        Schedule->>Daily: recommend-papers-deep
+        Schedule->>Dispatch: recommend-papers-deep
     else Monday through Saturday schedule
-        Schedule->>Daily: recommend-papers-light
+        Schedule->>Dispatch: recommend-papers-light
+    else Manual request
+        Dispatch->>Dispatch: Resolve auto, explicit deep, or explicit light
     end
+    Dispatch->>Daily: Produce broad edition
     Daily->>State: Resolve collection identity by ISO week or day
     alt Successful collection checkpoint exists
         State-->>Daily: Reuse attributed discoveries
@@ -68,7 +77,30 @@ sequenceDiagram
         Editor->>Pool: Mark confirmed selections
         Editor->>State: Save report, evidence and discussion snapshots
     end
-    Daily-->>Schedule: Completed report
+    Daily-->>Dispatch: Broad edition result or error
+    opt Live recommendation providers
+        Dispatch->>Focus: Refresh the local focused edition
+        Focus->>State: Check for papers already shown today
+        opt No papers saved for today
+            Focus->>Ideas: Read up to two opted-in active Ideas with questions
+            Focus->>Sources: Search using only their public topic phrases
+            Focus->>Editor: Assess primary evidence for each open question
+            Focus->>State: Save at most three new leads or the empty/source state
+        end
+        opt Dashboard page configured for today's edition
+            Dispatch->>State: Read the saved focused edition for today
+            Dispatch->>Dashboard: Sync the dedicated callout in place
+            Note over Dispatch,Dashboard: Another run can retry a failed sync
+        end
+        opt Focused Research Feed configured
+            Dispatch->>State: Read saved editions that still need archiving
+            Dispatch->>Archive: Create missing paper rows by Stable ID
+            Dispatch->>State: Record editions confirmed in the archive
+            Note over Dispatch,Archive: A failed edition stays pending for the next run
+        end
+    end
+    Dispatch-->>Schedule: Return broad edition outcome
+    Console->>State: Read latest focused edition and label older dates
 ```
 
 [Editable Mermaid source](newspaper-sequence.mmd)

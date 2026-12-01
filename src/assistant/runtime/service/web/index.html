@@ -9,7 +9,7 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23173e43%27/%3E%3Ctext x=%2716%27 y=%2723%27 text-anchor=%27middle%27 fill=%27white%27 font-size=%2722%27%3EA%3C/text%3E%3C/svg%3E">
     <script>try { document.documentElement.dataset.theme = localStorage.getItem("console-theme") === "light" ? "light" : "dark"; } catch {}</script>
     <link rel="stylesheet" href="/assets/styles.css">
-    <link rel="stylesheet" href="/assets/console.css?v=resolution-panel-v1">
+    <link rel="stylesheet" href="/assets/console.css?v=focused-papers-v1">
   </head>
   <body>
     <aside class="sidebar">
@@ -143,6 +143,15 @@
               <span id="resolution-count" class="resolution-count"></span>
             </div>
             <div id="resolution-list" class="list-body"></div>
+          </section>
+          <section class="panel focused-panel" aria-labelledby="focused-heading">
+            <div class="panel-heading">
+              <h2 id="focused-heading">你可能关心</h2>
+              <span id="focused-date" class="hint"></span>
+            </div>
+            <div id="focused-list" class="list-body">
+              <p class="hint">正在读取论文推荐…</p>
+            </div>
           </section>
           <div class="overview-grid">
             <section class="panel">
@@ -619,7 +628,7 @@
     <script type="importmap">
       {"imports": {"/assets/schedules.js": "/assets/schedules.js?v=summary-v4", "/assets/agents.js": "/assets/agents.js?v=summary-v4", "/assets/overview.js": "/assets/overview.js?v=summary-v4", "/assets/executions.js": "/assets/executions.js?v=summary-v4"}}
     </script>
-    <script type="module" src="/assets/app.js?v=resolution-panel-v2">
+    <script type="module" src="/assets/app.js?v=focused-papers-v1">
     </script>
   </body>
 </html>

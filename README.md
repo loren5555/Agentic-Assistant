@@ -145,7 +145,7 @@ uv run python -m assistant run recommend-papers
 | process-signals | Papers/Feed/Discovery Pool with Follow Up checked; explicitly pending Interests | Workbench proposals on the original records |
 | reconcile-feedback | Revisions, unqualified results, rejections | Reopened source versions; closed old work |
 | process-workbench | Approvals and qualified results | Executed results; accepted outputs |
-| recommend-papers | Notion Recommendation Tags, optional likes and Discovery Pool | Broad discovery cache and selected Research Feed edition |
+| recommend-papers | Notion Recommendation Tags, optional likes, Discovery Pool and watched Ideas | Discovery cache, selected Research Feed edition, focused dashboard leads and optional Focused Research Feed archive |
 
 Every command and job has detailed `--help`. `--page PAGE_ID` on either organization
 job reads one source without forcing duplicate publication.
@@ -408,6 +408,54 @@ one shared daily edition. Successful collection is reused within its ISO week/da
 Quality remains a gate; the default five-item edition is a maximum, not a quota.
 Discovery Pool remains a Chinese quick-skim cache; selected Feed reports stay English.
 Existing discussion metadata preserves reviewer/author roles and source limitations when supplied.
+
+### Follow an Idea for focused paper leads
+
+If your Notion Ideas are missing **Daily Paper Watch** or **Public Paper Topic**,
+configure `notion.ideas_data_source_id`, stop the service, run
+`uv run python -m assistant setup`, then start the service again.
+
+To see the leads on your Notion Dashboard, set `notion.focused_dashboard_page_id`
+to its page ID in your local config and give the integration read and update
+access. Under **研究简报**, add one top-level Notion heading 3 named **你可能关心**.
+Put a dedicated callout with the 🔎 emoji immediately after the heading. The
+recommendation run replaces the text inside this callout with the latest edition.
+
+For a searchable history, set `notion.focused_research_feed_data_source_id` to the
+dedicated **Focused Research Feed** data source. Give the Notion integration
+access to that source and to **Ideas**. The archive uses **Title** (title),
+**Recommendation Date** (date), **Canonical URL** (URL), **Idea** (one-way relation
+to Ideas), **Why Read** (text), and **Stable ID** (text). Hide **Stable ID** in the
+reading view and leave its value in place for syncing.
+
+1. Open an active Idea with a concrete question in its **Open Question** or
+   **待解问题** field or section. If you use a section, put the question in its first
+   paragraph. Fill **Public Paper Topic** with a short public search phrase such as
+   `multi-agent credit assignment`, then check **Daily Paper Watch**. Uncheck it
+   to stop future searches for that Idea.
+2. After the next deep or light run, open **研究简报 → 你可能关心** in Notion.
+   To run it now, submit `uv run python -m assistant run recommend-papers --detach`.
+   Each result links to the original paper and Idea and gives one reason to read it.
+   The console's **运行概览 → 你可能关心** shows the locally saved edition and offers
+   **复制论文链接** for your usual Notion or Zotero capture workflow.
+
+Each Shanghai-calendar day uses up to two eligible Ideas, ordered by most recent edit,
+and shows zero to three papers in total. Recognized prior leads and indexed Research
+Feed publications are skipped. A completed edition with papers is reused for that
+day. If the edition is empty or failed, submit another run after changing a watch
+or when the source recovers. The edition date and message distinguish earlier
+results, no watches, no matches, and incomplete recommendations. Each selected
+paper has one row in the archive, with its original Shanghai edition date. The
+archive preserves edits to existing rows and retries pending editions on the
+next recommendation run. Archive failures appear in the service log. A failed
+Dashboard update can be retried by another run on the same day.
+
+The search sources receive the Public Paper Topic. AMiner `rec5` is used when its key
+is configured. The workflow searches arXiv for an Idea when the key is missing or
+rec5 yields no useful new lead. The Recommender reads the open question and public
+evidence to decide which leads are useful. Focused source errors
+can leave partial results and the broad Research Feed run continues independently.
+Keeping a lead is a manual action.
 
 See [collection policy, public sources and costs](docs/research-collection.md),
 the [newspaper sequence diagram](docs/newspaper-sequence.md), and editable

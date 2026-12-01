@@ -6,6 +6,8 @@ import json
 from contextlib import closing
 from datetime import date, timedelta
 
+from assistant.components.recommendations.focused import FocusedEdition, MAX_FOCUSED_PAPERS
+
 
 class WorkIndex:
     """Map source identities to checkpoint owners without duplicating reports.
@@ -33,6 +35,73 @@ class WorkIndex:
             connection.execute("CREATE TABLE IF NOT EXISTS resolution_titles (page_id TEXT PRIMARY KEY, title TEXT NOT NULL)")
             connection.execute("CREATE TABLE IF NOT EXISTS recommendation_coverage ("
                                "identity TEXT PRIMARY KEY, breadth TEXT, age TEXT, day TEXT)")
+            connection.execute("CREATE TABLE IF NOT EXISTS focused_editions ("
+                               "day TEXT PRIMARY KEY, edition TEXT NOT NULL)")
+            connection.execute("CREATE TABLE IF NOT EXISTS focused_paper_keys ("
+                               "identity TEXT PRIMARY KEY, day TEXT NOT NULL)")
+            connection.execute("CREATE TABLE IF NOT EXISTS focused_feed_receipts ("
+                               "data_source_id TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (data_source_id, day))")
+
+    def focused_edition(self, day: str | None = None) -> FocusedEdition | None:
+        """Read one edition, defaulting to the latest saved date."""
+        with closing(sqlite3.connect(self.path)) as db:
+            if day is None:
+                row = db.execute("SELECT edition FROM focused_editions ORDER BY day DESC LIMIT 1").fetchone()
+            else:
+                row = db.execute("SELECT edition FROM focused_editions WHERE day=?", (day,)).fetchone()
+        return FocusedEdition.model_validate_json(row[0]) if row is not None else None
+
+    def pending_focused_editions(self, data_source_id: str) -> list[FocusedEdition]:
+        """Read saved editions with papers that still need to reach this archive."""
+        with closing(sqlite3.connect(self.path)) as db:
+            rows = db.execute(
+                "SELECT edition FROM focused_editions AS saved "
+                "WHERE NOT EXISTS (SELECT 1 FROM focused_feed_receipts "
+                "WHERE data_source_id=? AND day=saved.day) "
+                "AND json_array_length(edition, '$.papers') > 0 ORDER BY day DESC",
+                (data_source_id,),
+            ).fetchall()
+        return [FocusedEdition.model_validate_json(row[0]) for row in rows]
+
+    def record_focused_feed_receipt(self, data_source_id: str, day: str) -> None:
+        """Remember an edition once every saved paper has a Notion row."""
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("INSERT OR IGNORE INTO focused_feed_receipts VALUES (?, ?)", (data_source_id, day))
+
+    @staticmethod
+    def _focused_seen(db, keys: set[str]) -> bool:
+        return any(db.execute(
+            "SELECT 1 FROM focused_paper_keys WHERE identity=? UNION ALL "
+            "SELECT 1 FROM work WHERE source_key=? AND status='Published' LIMIT 1",
+            (key, f"recommendation:{key}"),
+        ).fetchone() for key in keys)
+
+    def focused_seen(self, keys: set[str]) -> bool:
+        """Recognize a prior focused lead or a known broad Feed publication."""
+        with closing(sqlite3.connect(self.path)) as db:
+            return self._focused_seen(db, keys)
+
+    def save_focused_edition(self, edition: FocusedEdition) -> None:
+        """Atomically publish at most one nonempty edition and reserve its paper identities."""
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            previous = db.execute("SELECT edition FROM focused_editions WHERE day=?", (edition.day,)).fetchone()
+            if previous and FocusedEdition.model_validate_json(previous[0]).papers:
+                return
+            delivered = []
+            for paper in edition.papers:
+                if self._focused_seen(db, paper.keys):
+                    continue
+                db.executemany("INSERT INTO focused_paper_keys VALUES (?, ?)",
+                               [(key, edition.day) for key in paper.keys])
+                delivered.append(paper)
+                if len(delivered) == MAX_FOCUSED_PAPERS:
+                    break
+            if edition.papers and not delivered:
+                edition = edition.model_copy(update={"status": "unavailable" if edition.failures else "no_matches"})
+            saved = edition.model_copy(update={"papers": delivered})
+            db.execute("INSERT INTO focused_editions VALUES (?, ?) "
+                       "ON CONFLICT(day) DO UPDATE SET edition=excluded.edition", (saved.day, saved.model_dump_json()))
 
     def remember_feedback(self, event) -> list[dict]:
         """Keep submitted observations so a later comment can corroborate earlier tasks."""

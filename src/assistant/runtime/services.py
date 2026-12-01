@@ -274,6 +274,34 @@ class Services:
         return plugin.Collector(options, source_options)
 
     @cached_property
+    def focused_ideas(self):
+        """Read paper watches from the configured Ideas data source."""
+        from plugins.data.research_feed.focused_ideas import FocusedIdeas
+        return FocusedIdeas(self.config.provider_options.get("notion", {}))
+
+    @cached_property
+    def focused_dashboard(self):
+        """Use the configured Notion Dashboard for focused editions when enabled."""
+        from plugins.data.research_feed.focused_dashboard import FocusedDashboard
+        options = self.config.provider_options.get("notion", {})
+        page_id = options.get("focused_dashboard_page_id")
+        return FocusedDashboard(options.get("token", ""), page_id) if page_id else None
+
+    @cached_property
+    def focused_research_feed(self):
+        """Bind the dedicated Notion archive when its data source is configured."""
+        from plugins.data.research_feed.focused_research_feed import FocusedResearchFeed
+        options = self.config.provider_options.get("notion", {})
+        data_source_id = options.get("focused_research_feed_data_source_id")
+        return FocusedResearchFeed(options.get("token", ""), data_source_id) if data_source_id else None
+
+    @cached_property
+    def focused_arxiv(self):
+        """Reuse the public metadata adapter across focused searches."""
+        from plugins.recommendations.sources.arxiv import ArxivSource
+        return ArxivSource(self.config.provider_options.get("arxiv", {}))
+
+    @cached_property
     def discovery(self) -> DiscoveryProtocol:
         """Provide date-aware public candidate search or explicit offline fixtures."""
         name = self.config.providers.discovery

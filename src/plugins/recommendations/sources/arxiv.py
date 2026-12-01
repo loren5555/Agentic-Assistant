@@ -39,9 +39,9 @@ class ArxivSource:
         self.logger = get_logger("plugins.recommendations.sources.arxiv")
 
     @trace_call("tool", "arxiv.search")
-    async def search(self, direction, day: str, limit: int):
+    async def search(self, direction, day: str, limit: int, *, since: str | None = None):
         """Read one bounded Atom feed within a coverage cell's date range."""
-        start, end = age_bounds(day, direction.age)
+        start, end = (since, day) if since is not None else age_bounds(day, direction.age)
         start = max(start, "1991-01-01").replace("-", "")
         end = end.replace("-", "")
         terms = [word.replace('"', '') for word in shlex.split(direction.query)]
@@ -53,7 +53,7 @@ class ArxivSource:
             "start": 0, "max_results": min(limit, 50),
             "sortBy": "relevance", "sortOrder": "descending",
         }
-        self.logger.info("arXiv search started: topic=%r age=%s.", direction.query, direction.age)
+        self.logger.info("arXiv search started: topic=%r from=%s to=%s.", direction.query, start, end)
         async with self.lock:
             await asyncio.sleep(max(0, self.settings.interval_seconds - (monotonic() - self.last_request)))
             self.last_request = monotonic()

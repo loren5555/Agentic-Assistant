@@ -36,6 +36,7 @@ def initialize_schema(services: Services, topics: list[str]) -> None:
     services.publisher.initialize_schema()
     services.discovery_pool.initialize_schema()
     services.feed.initialize_schema()
+    services.focused_ideas.initialize_schema()
     services.recommendation_tags.initialize(services.discovery_pool.data_source_id(), topics)
     for kind in ("inbox", "todo", "notero", "simpread", "paper", "feed", "interest", "pool"):
         logger.info("Initializing source context schema: source=%s.", kind)

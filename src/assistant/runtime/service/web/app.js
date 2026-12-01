@@ -1,6 +1,6 @@
 import {
   refreshDashboard
-} from './overview.js?v=resolution-panel-v2';
+} from './overview.js?v=focused-papers-v1';
 // Console navigation and refresh coordinate independent maintenance views.
 import {
   $,

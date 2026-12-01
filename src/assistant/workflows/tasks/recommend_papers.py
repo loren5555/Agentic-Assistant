@@ -24,6 +24,7 @@ from dbos import DBOS, DBOSConfiguredInstance
 from assistant.components.recommendations.discovery.identity import candidate_identity
 from assistant.components.recommendations.collector.policy import coverage_table, balanced_order
 from assistant.workflows.steps import collect_research as collection_steps
+from assistant.workflows.tasks import focused_papers as focused_tasks
 from assistant.workflows.tasks import research_newspaper as newspaper_tasks
 from assistant.components.data.discovery_pool.models import DiscoveryEntry
 from assistant.components.recommendations.recommender.models import CATEGORIES, Recommendation, RecommendationAssessment, RecommendationRun
@@ -80,6 +81,17 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
     collect_research = newspaper_tasks.collect_research
     store_collection = newspaper_tasks.store_collection
     daily_newspaper = newspaper_tasks.daily_newspaper
+    finish_focused_papers = focused_tasks.finish_focused_papers
+    focused_papers = focused_tasks.focused_papers
+    should_refresh_focused_papers = focused_tasks.should_refresh_focused_papers
+    read_focused_topics = focused_tasks.read_focused_topics
+    search_focused_topic = focused_tasks.search_focused_topic
+    focused_paper_seen = focused_tasks.focused_paper_seen
+    read_focused_evidence = focused_tasks.read_focused_evidence
+    assess_focused_paper = focused_tasks.assess_focused_paper
+    save_focused_papers = focused_tasks.save_focused_papers
+    sync_focused_dashboard = focused_tasks.sync_focused_dashboard
+    sync_focused_research_feed = focused_tasks.sync_focused_research_feed
 
     @DBOS.workflow(name="ResearchWorkflows.recommendations")
     @trace_call("workflow", "recommend_papers")

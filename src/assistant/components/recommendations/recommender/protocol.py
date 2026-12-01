@@ -11,6 +11,7 @@ Responsibility:
 from typing import Protocol
 from assistant.components.recommendations.discovery.models import PaperCandidate, ResearchInterest
 from assistant.components.recommendations.evidence_reader.models import PaperEvidence
+from assistant.components.recommendations.focused import FocusedAssessment
 from assistant.components.recommendations.recommender.models import RecommendationAssessment, PoolTranslations
 
 
@@ -23,6 +24,12 @@ class RecommenderProtocol(Protocol):
 
     async def rank(self, candidates: list[PaperCandidate], interests: list[ResearchInterest]) -> list[str]:
         """Rank pool metadata before selective source reading."""
+        ...
+
+    async def assess_focused(
+        self, question: str, candidate: PaperCandidate, evidence: PaperEvidence,
+    ) -> FocusedAssessment:
+        """Judge whether a source can advance one explicitly watched question."""
         ...
 
     async def assess(
