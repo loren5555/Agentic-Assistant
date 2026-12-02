@@ -13,6 +13,7 @@ from pydantic_ai.models import infer_model
 from assistant.components.execution.writer.models import Manuscript, WritingRequest
 from assistant.runtime.agent_context import load_instructions, writing_guidance, task_guidance
 from logger import get_logger, trace_call
+from plugins._shared.local.observe import run_agent
 
 
 class Writer:
@@ -48,9 +49,9 @@ Return the Manuscript schema to the application for publication. Use supplied ev
         self.logger.info("Writing %s: title=%r model=%s timeout=%.0fs input_characters=%d.",
                          request.format, request.title, model, timeout, len(prompt))
         try:
-            async with asyncio.timeout(timeout):
+            async with asyncio.timeout(timeout) as deadline:
                 async with agent:
-                    response = await agent.run(prompt)
+                    response = await run_agent(agent, prompt, deadline=deadline)
         except TimeoutError:
             self.logger.error("Writing timed out: title=%r model=%s elapsed=%.2fs input_characters=%d. "
                               "The source remains pending; no manuscript was published.",

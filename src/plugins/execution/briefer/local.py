@@ -13,6 +13,7 @@ from assistant.components.execution.briefer.protocol import BriefWriterProtocol
 from assistant.components.recommendations.tags import TAG_INSTRUCTIONS
 from assistant.runtime.agent_context import writing_guidance
 from logger import get_logger, trace_call
+from plugins._shared.local.observe import run_agent
 
 BRIEF_INSTRUCTIONS = """Organize captured material for a personal research assistant.
 Use only the provided content; do not invent citations, experiments, or claims that a
@@ -95,9 +96,9 @@ class Briefer(BriefWriterProtocol):
             extra={"details": {'page': capture.page_id}},
         )
         try:
-            async with asyncio.timeout(self.timeout_seconds):
+            async with asyncio.timeout(self.timeout_seconds) as deadline:
                 async with self.agent:
-                    response = await self.agent.run(prompt)
+                    response = await run_agent(self.agent, prompt, deadline=deadline)
         except asyncio.CancelledError:
             self.logger.warning("kind=agent provider=local action=brief_capture Agent invocation cancelled: elapsed=%.2fs.", monotonic() - started)
             raise

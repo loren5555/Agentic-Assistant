@@ -14,6 +14,7 @@ from assistant.components.execution.investigator.protocol import InvestigatorPro
 from assistant.runtime.records import ExecutionProcess
 from assistant.runtime.agent_context import writing_guidance, task_guidance
 from logger import get_logger, trace_call
+from plugins._shared.local.observe import run_agent
 from plugins._shared.local.config import LocalSettings
 
 
@@ -61,9 +62,9 @@ Search and open public primary sources before claiming evidence. List only sourc
         self.logger.info("kind=agent provider=local action=investigate_question Starting public-source investigation: question=%r model=%s context_items=%d timeout=%.0fs.",
                          request.question[:180], self.agent.model.model_name, len(request.context), self.settings.investigator_timeout_seconds)
         try:
-            async with asyncio.timeout(self.settings.investigator_timeout_seconds):
+            async with asyncio.timeout(self.settings.investigator_timeout_seconds) as deadline:
                 async with self.agent:
-                    response = await self.agent.run(request.model_dump_json())
+                    response = await run_agent(self.agent, request.model_dump_json(), deadline=deadline)
         except asyncio.CancelledError:
             self.logger.warning("kind=agent provider=local action=investigate_question Agent invocation cancelled: elapsed=%.2fs.", monotonic() - started)
             raise

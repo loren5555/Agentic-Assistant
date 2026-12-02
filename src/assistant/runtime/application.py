@@ -12,6 +12,7 @@ from assistant.workflows.tasks import brainstorm as brainstorm_task, dispatch as
 from assistant.config import AssistantConfig, RuntimeSettings
 from assistant.runtime.index import WorkIndex
 from assistant.runtime import agent_context
+from assistant.runtime.invocations import configure_invocations
 from assistant.workflows.steps import review_memory as memory_steps
 from assistant.runtime.serialization import ComponentSerializer
 from assistant.runtime.services import Services
@@ -187,6 +188,7 @@ class Application:
         logger = get_logger("runtime.application")
         schedules.bind(self, serving=True)
         logger.info("Starting DBOS service; unfinished compatible workflows may recover.")
+        configure_invocations(Path(self.settings.runtime.directory).resolve() / "v2")
         DBOS.launch()
         try:
             await serve.run(self, options)

@@ -10,6 +10,7 @@ from dataclasses import asdict, is_dataclass
 from datetime import date, datetime
 from enum import Enum
 from pathlib import Path
+import re
 import sqlite3
 from zoneinfo import ZoneInfo
 
@@ -18,11 +19,13 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 from starlette.routing import Route
 
+from assistant.runtime.invocations import redact_text, safe_payload
 from logger import get_logger
 
-from .activity import UsageTotals, activity, calls_page
+from .activity import UsageTotals, activity, call_detail, calls_page
 from .presentation import error_message
 from .metadata import RunFilters
+from .research_overview import research_overview
 
 logger = get_logger("runtime.service.monitoring")
 
@@ -101,10 +104,10 @@ def routes(application, metadata, respond):
         return respond(
             {
                 "run": summary,
-                "input": document(saved.input),
-                "output": document(saved.output),
-                "error": error_message(saved.error, saved.status) if saved.error else None,
-                "steps": document(steps),
+                "input": safe_payload(document(saved.input)),
+                "output": safe_payload(document(saved.output)),
+                "error": redact_text(error_message(saved.error, saved.status)) if saved.error else None,
+                "steps": safe_payload(document(steps)),
                 "references": references,
             }
         )
@@ -116,10 +119,25 @@ def routes(application, metadata, respond):
         return respond(data)
 
     async def calls(request):
-        cursor = request.query_params.get("before", str(2**63 - 1))
-        if not cursor.isascii() or not cursor.isdigit() or len(cursor) > 19 or int(cursor) > 2**63 - 1:
-            raise HTTPException(400, "Invalid cursor")
-        return respond(await asyncio.to_thread(calls_page, metadata, int(cursor)))
+        cursor = request.query_params.get("before")
+        before_time, before_id = 2**63 - 1, ""
+        if cursor:
+            match = re.fullmatch(r"([0-9]{1,19}):(i-[a-f0-9]{32}|h-[0-9]{19})", cursor)
+            if not match or int(match[1]) > before_time:
+                raise HTTPException(400, "Invalid cursor")
+            before_time, before_id = int(match[1]), match[2]
+        return respond(await asyncio.to_thread(calls_page, metadata, before_time, before_id))
+
+    async def invocation(request):
+        call_id = request.path_params["call_id"]
+        if not re.fullmatch(r"i-[a-f0-9]{32}|h-[0-9]{19}", call_id):
+            raise HTTPException(404, "Invocation not found")
+        if call_id.startswith("h-") and int(call_id[2:]) > 2**63 - 1:
+            raise HTTPException(404, "Invocation not found")
+        saved = await asyncio.to_thread(call_detail, metadata, call_id)
+        if saved is None:
+            raise HTTPException(404, "Invocation not found")
+        return respond(saved)
 
     usage = UsageTotals()
 
@@ -128,6 +146,7 @@ def routes(application, metadata, respond):
         return respond(
             {
                 "usage": await asyncio.to_thread(usage.read, metadata),
+                "research": await asyncio.to_thread(research_overview, metadata),
                 "activity": activity_data,
                 "month": [d for d in activity_data["days"] if d["day"][:7] == activity_data["days"][-1]["day"][:7]],
                 "recent": await asyncio.to_thread(
@@ -148,6 +167,7 @@ def routes(application, metadata, respond):
     return [
         Route("/panel/runs", runs),
         Route("/panel/calls", calls),
+        Route("/panel/calls/{call_id}", invocation),
         Route("/panel/runs/{workflow_id}/activity", report),
         Route("/panel/overview", overview),
         Route("/panel/runs/{workflow_id}", detail),

@@ -14,6 +14,7 @@ from assistant.components.coordination.reconciler.models import Reconciliation
 from assistant.runtime.records import digest
 from assistant.runtime.agent_context import task_guidance
 from logger import get_logger, trace_call
+from plugins._shared.local.observe import run_agent
 
 
 class TaskReconciler:
@@ -56,8 +57,8 @@ Return the self-contained CurrentTask schema, not history or rerun instructions.
                    "previous_proposal": item.proposal.context_data if item.proposal else None,
                    "available_result": item.result.context_data if item.result else None}
         logger.info('kind=agent Composing current task: title=%r.', item.title)
-        async with asyncio.timeout(float(self.options.get("reconciler_timeout_seconds", 180))), agent:
-            response = await agent.run(json.dumps(payload, ensure_ascii=False))
+        async with asyncio.timeout(float(self.options.get("reconciler_timeout_seconds", 180))) as deadline, agent:
+            response = await run_agent(agent, json.dumps(payload, ensure_ascii=False), deadline=deadline)
         task = response.output
         accepted = source.effective_task.accepted_plan
         if item.needs_input and item.proposal:

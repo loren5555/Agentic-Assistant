@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException
 from starlette.routing import Route
 
+from assistant.runtime.invocations import remove_workflow_invocations
 from logger import get_logger
 from .models import TERMINAL_STATES
 
@@ -198,7 +199,13 @@ def routes(metadata, respond, lock):
                         )
                     else:
                         logger.info("Saved execution deleted: title=%r.", item["title"])
-                        results.append({"id": workflow_id, "status": "deleted"})
+                        receipt = {"id": workflow_id, "status": "deleted"}
+                        try:
+                            await asyncio.to_thread(remove_workflow_invocations, metadata.directory, workflow_id)
+                        except Exception as error:
+                            logger.warning("Could not delete the execution's local trace rows (%s).", type(error).__name__)
+                            receipt["warnings"] = ["执行已删除，本地调用记录清理失败"]
+                        results.append(receipt)
             return respond({"items": results})
 
     async def cancel(request):

@@ -12,18 +12,28 @@ existing local service; it uses local assets and requires no account, frontend b
 or additional server. For another computer, use the SSH forwarding instructions in
 [local service](local-service.md).
 
-## Four views
+## Console views
 
 | View | What to inspect | What to do |
 | --- | --- | --- |
-| 运行概览 | Focused paper leads, last-24h executions, running/error roots, recent runs and upcoming jobs | Open a paper, its watched Idea or a saved execution |
+| 运行概览 | Research items awaiting action, saved outputs, blockers, focused paper leads and upcoming jobs | Open a saved execution, a Notion item or a paper |
 | 任务编排 | Desired schedules, enabled/synchronized state, next runs and available workflows | Create/edit/pause/enable/delete a recurring plan or submit one run |
-| 执行记录 | Real execution states, saved inputs, results, errors, steps and parent/child references | Filter, resume/cancel, preview and delete selected terminal records |
-| Agent 调用 | Persisted provider invocations, recorded model, tokens and tools | Open the owning business step |
+| 执行记录 | Saved inputs, evidence, decisions, feedback, outputs, errors and business steps | Open an Agent invocation, filter the list, resume or cancel, or inspect terminal records before deletion |
+| Agent 调用 | Recorded instructions, inputs, model responses, tool calls and business outputs | Choose an invocation and round, or return to its business step |
+| 统计分析 | Execution activity and model usage | Explore token use, cache reads and recorded usage by model |
 
-Execution details show business actions and results from the task and its children.
-The Agent list uses traces saved at the originating step. Providers that did not
-save telemetry contribute no call row. Opening a report reads local history. Notion remains the interface for proposal approval, feedback and acceptance.
+## Follow a research item through an execution
+
+1. In **运行概览 → 研究事项**, look for the named item and its recorded reason under **待我处理**, **成果可查看** or **异常与阻塞**. The displayed date comes from saved records. Open Notion to check the latest state, approve work, leave feedback or accept a result.
+2. Choose **查看执行** where available. The drawer shows the subject, saved events in execution order and links to business steps. Expand a step such as Writer to open one of its recorded **Agent 调用** entries.
+3. Choose **调用输入**, a numbered round or **调用结果**. Open a tool entry to read its captured arguments and result. The tool definitions show what was offered. **实际工具调用** shows actions recorded during that round. Use **查看所属步骤** to return to the execution. Within the round list, use the arrow keys, Home or End to select a record.
+
+Expand **调用时间、来源与用量** for the invocation's duration, recording source and token use.
+The result view labels model responses, Agent business output and saved workflow
+results separately. Older records may contain only a summary. Fields marked **未记录**
+have no available value. Codex CLI records may expose its input and observed events
+while the provider's full request or tool definitions are unavailable. The console
+reads saved records when you open a trace.
 
 The console's **你可能关心** reads the last saved focused edition. It shows the Shanghai edition
 date, marks earlier editions **往期**, and identifies source failures. Open a paper
@@ -109,9 +119,9 @@ be awaiting human approval in Notion; inspect the saved result for business stat
 
 The UI uses native browser modules under `src/assistant/runtime/service/web/`:
 `overview.js`, `schedules.js`, `executions.js` and `agents.js` correspond to the
-four navigation views. `app.js` owns navigation/refresh; `ui.js` provides shared
-controls and the local API client. `index.html` holds layout and forms; styles are
-local CSS. There is no Node build or separate frontend service.
+main console views. `heatmaps.js` and `usage.js` render the statistics.
+`app.js` owns navigation and refresh. `ui.js` provides shared controls and the
+local API client. `index.html` contains the layout and forms, with styles in local CSS.
 
 `runtime/service/scheduling.py` owns online configuration/scheduler synchronization.
 `monitoring.py` reads saved executions, `metadata.py` isolates read-only system-table
@@ -119,5 +129,4 @@ queries, and `administration.py` owns explicit execution maintenance. Business
 workflows remain in their existing task and step modules.
 
 Open a schedule row for its time zone, Cron expression, upcoming runs and
-maintenance actions. Open an agent call row to inspect input, output, token
-counts and tools. Both detail sheets support keyboard selection and Escape.
+maintenance actions. Press Escape to close an open detail sheet.

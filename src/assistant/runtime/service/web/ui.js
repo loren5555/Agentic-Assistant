@@ -34,6 +34,21 @@ function button(text, handler, className) {
   return node;
 }
 
+function externalLink(text, href, className = 'text-link') {
+  if (typeof href !== 'string' || !/^https?:\/\//i.test(href)) return null;
+  try {
+    const url = new URL(href);
+    if (url.username || url.password) return null;
+    const link = el('a', text, className);
+    link.href = url.href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
+  } catch {
+    return null;
+  }
+}
+
 function notice(text, error = false) {
   $('notice').textContent = text;
   $('notice').className = error ? 'error' : '';
@@ -109,6 +124,7 @@ export {
   terminal,
   el,
   button,
+  externalLink,
   notice,
   date,
   duration,

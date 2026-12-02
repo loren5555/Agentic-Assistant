@@ -13,9 +13,21 @@ from plugins.data.sources.notion import plain_text, rich_text
 HEADING = "你可能关心"
 ICON = "🔎"
 STATUS_TEXT = {
-    "no_topics": "还没有可跟踪的问题。可在 Ideas 中为进行中的研究问题开启 Daily Paper Watch。",
-    "no_matches": "这期没有找到值得推荐的新论文。",
-    "unavailable": "这期未能完成论文推荐。",
+    "no_topics": (
+        "本期没有符合条件的 Idea。可以在 Developing 或 Testing 等活跃状态的 Idea "
+        "勾选 Daily Paper Watch，并补充研究记录。"
+    ),
+    "no_matches": "已完成本期检索，暂无符合推荐条件的新论文。",
+    "unavailable": "本期论文推荐未能完成。",
+}
+FAILURE_LABELS = {
+    "ideas": "读取 Idea 研究记录",
+    "planning": "规划检索主题",
+    "aminer": "检索 AMiner",
+    "arxiv": "检索 arXiv",
+    "evidence": "读取论文原文",
+    "assessment": "评估论文",
+    "workflow": "运行论文推荐",
 }
 
 
@@ -35,13 +47,24 @@ def _linked_text(label: str, url: str) -> list[dict]:
 
 
 def _edition_text(edition: FocusedEdition) -> list[dict]:
-    intro = f"{edition.day} · 上海日期"
+    lines = [f"{edition.day} · 上海日期"]
     if edition.status in STATUS_TEXT:
-        intro += f"\n{STATUS_TEXT[edition.status]}"
-    elif edition.failures:
-        intro += "\n部分推荐步骤遇到问题，本期结果可能不完整。"
+        lines.append(STATUS_TEXT[edition.status])
+    if edition.status == "ready" and edition.failures:
+        lines.append("本期有推荐，部分步骤未完成。")
+    stages = dict.fromkeys(FAILURE_LABELS[stage] for stage in edition.failures if stage in FAILURE_LABELS)
+    if stages:
+        lines.append(f"受影响的步骤 · {'、'.join(stages)}")
+    if not edition.ideas and edition.status in {"ready", "no_matches"}:
+        lines.append("历史记录未保存本期跟踪的 Idea。")
 
-    parts = rich_text(intro)
+    parts = rich_text("\n".join(lines))
+    if edition.ideas:
+        parts.extend(rich_text("\n本期跟踪的 Idea · "))
+        for index, idea in enumerate(edition.ideas):
+            if index:
+                parts.extend(rich_text("、"))
+            parts.extend(_linked_text(idea.title, idea.url))
     for paper in edition.papers:
         parts.extend(rich_text("\n\n"))
         parts.extend(_linked_text(paper.title, paper.url))

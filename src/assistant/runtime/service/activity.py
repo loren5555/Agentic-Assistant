@@ -9,9 +9,11 @@ import json
 import re
 from threading import Lock
 
+from assistant.runtime.invocations import BoundedPayload, redact_text, safe_payload
 from assistant.runtime.serialization import ComponentSerializer
 from .metadata import JOB_LABELS, label
 from .presentation import error_message
+from .trace_store import SUMMARY_FIELDS, attach_invocations, recorded_summary
 
 # Only operations with a user-visible purpose enter the activity timeline.
 STEPS = {
@@ -24,7 +26,11 @@ STEPS = {
     "apply_notes": ("保存角色笔记", "Memory"),
     "read_sources": ("读取待处理条目", "来源处理器"),
     "commission_source": ("确定归档作品与写作范围", "Curator"),
-    "write_manuscript": ("撰写或复用成稿", "Writer"),
+    "write_manuscript": ("准备归档成稿", "Writer"),
+    "write_result": ("撰写任务报告", "Writer"),
+    "write_feed": ("撰写推荐文章", "Writer"),
+    "prepare_article": ("准备论文写作证据", "Evidence Reader"),
+    "compose_task": ("根据反馈整理当前任务", "Reconciler"),
     "publish_manuscript": ("编辑并归档成稿", "Publisher"),
     "brief_source": ("摘要来源材料", "Source Briefer"),
     "publish_source_brief": ("归档来源摘要", "Information Publisher"),
@@ -46,6 +52,14 @@ STEPS = {
     "refresh_pool": ("更新发现池", "Discovery Pool"), "rank": ("选择精读候选", "Recommender"),
     "read": ("阅读研究证据", "Evidence Reader"), "assess": ("评估推荐价值", "Recommender"),
     "publish": ("发布每日推荐", "Research Feed"), "save_directions": ("保存后续检索方向", "Collector"),
+    "read_focused_ideas": ("读取正在跟踪的 Idea", "Notion Ideas"),
+    "plan_focused_queries": ("整理 Idea 的检索主题", "Recommender"),
+    "search_focused_group": ("检索 Idea 的相关论文", "AMiner / arXiv"),
+    "read_focused_evidence": ("阅读相关论文证据", "Evidence Reader"),
+    "assess_focused_idea_paper": ("判断论文对 Idea 的帮助", "Recommender"),
+    "read_focused_topics": ("读取正在跟踪的问题", "Notion Ideas"),
+    "search_focused_topic": ("检索问题的相关论文", "AMiner / arXiv"),
+    "assess_focused_paper": ("判断论文对问题的帮助", "Recommender"),
 }
 TRACE_FIELDS = {
     "research_brainstorm": "process", "assess_brainstorm": "process",
@@ -61,6 +75,7 @@ FIELDS = {
     "selected_action_id": "执行方式", "user_intent": "意图", "summary": "摘要", "reason": "依据",
     "notes": "说明", "answer": "回答", "url": "页面", "understanding": "材料解读", "key_points": "要点",
     "findings": "研究发现", "limitations": "局限", "claim": "线索", "next_step": "建议",
+    "evidence_level": "证据范围", "destination": "归档位置", "missing_material": "欠缺材料",
     "qualified": "通过筛选", "category": "栏目", "day": "日期", "job": "任务",
 }
 OPAQUE = re.compile(r"^(?:[\w-]+:)?[\da-f-]{32,}$|^gAS[A-Za-z0-9+/=]{16,}$", re.I)
@@ -94,7 +109,7 @@ def values(obj):
 def clean(value):
     if not isinstance(value, str) or OPAQUE.fullmatch(value.strip()):
         return ""
-    return value.strip()[:8000]
+    return redact_text(value.strip()[:9000])[:8000]
 
 
 def describe(value):
@@ -147,16 +162,25 @@ def describe(value):
     return lines
 
 
-def call_data(step, obj, role):
+def saved_process(step, obj):
     field = TRACE_FIELDS.get(step)
     trace = values(obj.get(field)) if field else {}
     if step == "collect" and not trace:
         trace = values(values(obj.get("discovery")).get("process"))
+    return trace
+
+
+def event_parts(entry):
+    return [part for part in (entry.get("parts") or []) if isinstance(part, dict)]
+
+
+def call_data(step, obj, role):
+    trace = saved_process(step, obj)
     if not (trace.get("events") or trace.get("usage")):
         return None
     provider = clean(trace.get("provider"))
     model = clean(trace.get("model"))
-    tools, prompts = [], []
+    tools = []
     for event in trace.get("events", []):
         provider = clean(event.get("provider_name")) or provider
         if not provider:
@@ -165,24 +189,14 @@ def call_data(step, obj, role):
             elif event.get("type") in {"thread.started", "turn.completed"}:
                 provider = "Codex"
         model = clean(event.get("model_name")) or model
-        for part in event.get("parts", []):
-            if part.get("part_kind") == "user-prompt" and isinstance(part.get("content"), str):
-                content = part["content"]
-                try:
-                    payload = json.loads(content)
-                except ValueError:
-                    prompts.extend(describe(content))
-                else:
-                    prompts.extend(describe(payload))
-                    for key in ("source", "proposal", "candidate", "task", "input", "instruction"):
-                        prompts.extend(describe(values(payload).get(key)))
-            if part.get("part_kind") == "tool-call" and clean(part.get("tool_name")):
-                tools.append(part["tool_name"])
-        item = event.get("item") or {}
+        for part in event_parts(event):
+            if part.get("part_kind") == "tool-call" and (name := clean(part.get("tool_name"))):
+                tools.append(name)
+        item = values(event.get("item"))
         if event.get("type") == "item.completed" and item.get("type") in {"web_search","mcp_tool_call","command_execution"}:
-            tools.append(item.get("tool") or item["type"])
+            tools.append(clean(item.get("tool")) or item["type"])
     usage = trace.get("usage") or {}
-    return {"module": role, "provider": provider, "model": model, "tools": tools, "input": list(dict.fromkeys(prompts))[:12],
+    return {"module": role, "provider": provider, "model": model, "tools": list(dict.fromkeys(tools))[:48],
             "tokens_in": usage.get("input_tokens"), "tokens_out": usage.get("output_tokens"),
             "cached": usage.get("cached_input_tokens")}
 
@@ -191,7 +205,7 @@ def describe_error(raw, encoding):
     value = unpack(raw, encoding)
     if isinstance(value, Unreadable):
         if encoding in (None, "py_pickle") and isinstance(raw, str) and raw.startswith("gAS"):
-            return [error_message(raw, "无法读取已保存的异常详情")]
+            return [clean(error_message(raw, "无法读取已保存的异常详情"))]
         return ["无法读取已保存的异常详情，请查看服务日志。"]
     return describe(value)
 
@@ -225,8 +239,11 @@ def business_step(row):
     subject = clean(obj.get("title"))
     if name == "read_sources" and isinstance(value, (list, tuple)) and len(value) == 1:
         subject = clean(values(value[0]).get("title"))
+    stamp = row["completed_at_epoch_ms"] or row["started_at_epoch_ms"]
     return {"number": row["function_id"], "action": title, "module": module, "subject": subject,
-            "result": lines, "error": error, "call": call_data(name, obj, module)}
+            "time": stamp, "checkpoint": "error" if row["error"] is not None else "saved",
+            "result": lines, "error": error, "call": call_data(name, obj, module),
+            "events": step_events(name, row, value, title, lines, error, stamp)}
 
 
 def workflow_args(raw, encoding):
@@ -240,6 +257,8 @@ def item_titles(db, workflow_id):
         FROM workflow_status w LEFT JOIN workflow_input i USING(workflow_uuid)
         WHERE workflow_uuid=?""", (workflow_id,)).fetchone()
     source = item = ""
+    if row is None:
+        return source, item
     for arg in workflow_args(row["inputs"], row["serialization"]):
         obj = values(arg)
         # Review workflows store source and item together in a state snapshot.
@@ -251,6 +270,79 @@ def item_titles(db, workflow_id):
         elif "human_review" in obj:
             item = clean(obj.get("title"))
     return source, item
+
+
+FAMILY = """WITH RECURSIVE family(id) AS (
+    SELECT ? UNION SELECT w.workflow_uuid FROM workflow_status w JOIN family f ON w.parent_workflow_id=f.id
+    WHERE w.application_name='assistant' OR w.application_name IS NULL
+    UNION SELECT o.child_workflow_id FROM operation_outputs o JOIN family f ON o.workflow_uuid=f.id
+    JOIN workflow_status w ON w.workflow_uuid=o.child_workflow_id
+    WHERE w.application_name='assistant' OR w.application_name IS NULL
+)"""
+OWNERS = ("JobWorkflows", "ProposalWorkflows", "ResearchWorkflows")
+VERSIONS = ("", ".v2", ".v3")
+
+
+def event(kind, title, details, workflow, number, time, url=None):
+    return {"kind": kind, "title": title, "details": details, "workflow": workflow,
+            "number": number, "time": time, "url": url}
+
+
+def saved_url(value):
+    candidate = value if isinstance(value, str) else values(value).get("url")
+    return clean(candidate) if isinstance(candidate, str) and candidate.startswith(("https://", "http://")) else None
+
+
+def step_events(name, row, value, title, lines, error, stamp):
+    workflow, number = row["workflow_uuid"], row["function_id"]
+    if error:
+        return [event("error", title, error, workflow, number, stamp)]
+    obj = values(value)
+    if name == "read_review":
+        pairs = (("human_review", "审批"), ("human_instruction", "人工说明"),
+                 ("result_review", "验收"), ("result_feedback", "验收反馈"))
+        details = [f"{label}：{clean(obj[key])}" for key, label in pairs if clean(obj.get(key))]
+        return [event("feedback", "读取人工反馈", details, workflow, number, stamp, saved_url(value))] if details else []
+    if name in {"read_sources", "read_source", "read_brainstorm_context", "read_preferences", "read_interests",
+                "read", "prepare_article", "organize_source", "collect", "discover"}:
+        kind = "evidence"
+    elif name in {"commission_source", "draft", "select_action", "decide", "assess", "assess_brainstorm",
+                  "extract", "request_input", "open_resolution", "resolve_source_change", "compose_task"}:
+        kind = "decision"
+    elif name in {"close_item", "acknowledge", "accept_plan", "apply_reconciliation", "apply_resolution",
+                  "finish_resolution"}:
+        kind = "disposition"
+    else:
+        kind = "result"
+    url = saved_url(value)
+    if url and name in {"publish_artifact", "publish_manuscript", "publish_source_brief", "publish", "save_result"}:
+        kind = "result_link"
+    if lines or url:
+        return [event(kind, title, lines, workflow, number, stamp, url)]
+    if kind == "disposition":
+        return [event(kind, title, [], workflow, number, stamp)]
+    return []
+
+
+def invocation_module(step, component):
+    roles = {"writer": "Writer", "curator": "Curator", "router": "Router", "proposer": "Proposer",
+             "investigator": "Investigator", "planner": "Planner", "evidence": "Evidence Reader",
+             "recommender": "Recommender", "experiment": "Codex 实验执行"}
+    role = roles.get((component or "").split(".", 1)[0])
+    return role or STEPS.get(step, ("", component or step or "Agent"))[1]
+
+
+def merge_calls(fresh, older):
+    """Use independently captured attempts first, matching provider records from the same checkpoint."""
+    if not older:
+        return fresh
+    duplicate = any(
+        call["status"] == "success"
+        and (call["provider"] or "").casefold() == (older["provider"] or "").casefold()
+        and (not older["model"] or not call["model"] or call["model"] == older["model"])
+        for call in fresh
+    )
+    return fresh if duplicate else [*fresh, older]
 
 
 def activity(metadata, workflow_id):
@@ -266,18 +358,30 @@ def activity(metadata, workflow_id):
         # operations can be referenced by more than one dispatch.
         operations = [f"{owner}.{name}{suffix}" for owner in
                       ("JobWorkflows", "ProposalWorkflows", "ResearchWorkflows")
-                      for name in STEPS for suffix in ("", ".v2")]
+                      for name in STEPS for suffix in VERSIONS]
         marks = ",".join("?" for _ in operations)
-        rows = db.execute(f"""WITH RECURSIVE family(id) AS (
-            SELECT ? UNION SELECT w.workflow_uuid FROM workflow_status w JOIN family f ON w.parent_workflow_id=f.id
-            WHERE w.application_name='assistant' OR w.application_name IS NULL
-            UNION SELECT o.child_workflow_id FROM operation_outputs o JOIN family f ON o.workflow_uuid=f.id
-            JOIN workflow_status w ON w.workflow_uuid=o.child_workflow_id
-            WHERE w.application_name='assistant' OR w.application_name IS NULL
-        ) SELECT o.*, w.name AS workflow_name FROM operation_outputs o JOIN family f ON f.id=o.workflow_uuid
+        rows = db.execute(f"""{FAMILY}
+          SELECT o.rowid AS cursor, o.*, w.name AS workflow_name FROM operation_outputs o JOIN family f ON f.id=o.workflow_uuid
           JOIN workflow_status w ON w.workflow_uuid=f.id
           WHERE o.function_name IN ({marks}) ORDER BY o.started_at_epoch_ms,o.rowid LIMIT 121""",
                           [workflow_id,*operations]).fetchall()
+        calls_by_step = {}
+        checkpoint_keys = set()
+        if attach_invocations(db, metadata):
+            captured = db.execute(f"""{FAMILY}
+                SELECT {RECORDED_COLUMNS}, w.status AS workflow_status, o.function_name AS checkpoint_name
+                FROM model_history.invocations i JOIN family f ON f.id=i.workflow
+                JOIN workflow_status w ON w.workflow_uuid=i.workflow
+                LEFT JOIN operation_outputs o ON o.workflow_uuid=i.workflow AND o.function_id=i.number
+                ORDER BY i.time DESC, i.id DESC LIMIT 361""", (workflow_id,)).fetchall()
+            for captured_row in reversed(captured[:360]):
+                call = summarize_recorded(captured_row)
+                key = (call["workflow"], call["number"])
+                if captured_row["checkpoint_name"] is not None:
+                    checkpoint_keys.add(key)
+                calls_by_step.setdefault(key, []).append(call)
+        else:
+            captured = []
         steps = []
         titles = {}
         for stored in rows[:120]:
@@ -293,10 +397,40 @@ def activity(metadata, workflow_id):
                     step["subject"] = source or step["subject"]
                 else:
                     step["subject"] = item or source
+            key = (owner, step["number"])
+            fresh = calls_by_step.pop(key, [])
+            step["calls"] = merge_calls(fresh, historical_summary(stored, step))
             steps.append(step)
+        # A live or interrupted invocation may have started before DBOS could
+        # save a checkpoint. The observed call supplies its own timeline anchor.
+        for (owner, number), fresh in calls_by_step.items():
+            if (owner, number) in checkpoint_keys:
+                stored = db.execute("""SELECT rowid AS cursor, * FROM operation_outputs
+                    WHERE workflow_uuid=? AND function_id=?""", (owner, number)).fetchone()
+                if stored["function_name"] in operations:
+                    continue
+                # A provider outside the hand-labelled actions can still be
+                # inspected without treating its checkpoint as absent.
+                checkpoint = "error" if stored["error"] else "saved"
+                output = describe(unpack(stored["output"], stored["serialization"]))
+                errors = describe_error(stored["error"], stored["serialization"])
+            else:
+                checkpoint, output, errors = None, [], []
+            step_name = fresh[0]["step"]
+            title, module = STEPS.get(step_name, (step_name or "调用 Agent", fresh[0]["module"]))
+            if owner not in titles:
+                titles[owner] = item_titles(db, owner)
+            source, item = titles[owner]
+            steps.append({"workflow": owner, "number": number, "action": title, "module": module,
+                          "subject": item or source, "time": fresh[0]["time"], "checkpoint": checkpoint,
+                          "calls": fresh, "call": None, "result": output, "error": errors, "events": []})
+    steps.sort(key=lambda step: (step["time"] or 0, step["number"]))
+    more_steps = len(rows) > 120 or len(captured) > 360 or len(steps) > 120
+    steps = steps[:120]
     args = workflow_args(row["inputs"], row["serialization"])
     subject = next((clean(values(a).get("title")) for a in args if clean(values(a).get("title"))), "")
-    subject = subject or next((step["subject"] for step in steps if step["subject"]), "")
+    if not subject and all(step["workflow"] == workflow_id for step in steps):
+        subject = next((step["subject"] for step in steps if step["subject"]), "")
     if short_name(run["name"]) == "dispatch" and args and isinstance(args[0], str):
         run["title"] = JOB_LABELS.get(args[0], run["title"])
     errors = describe_error(row["error"], row["serialization"])
@@ -306,16 +440,23 @@ def activity(metadata, workflow_id):
             reason = f"{failed['module']} · {failed['action']}：{'；'.join(failed['error'])}"
             errors = [reason, *(line for line in errors if line not in failed["error"])]
     refs = metadata.references(workflow_id)
-    return {"run": run, "subject": subject if all(step["workflow"] == workflow_id for step in steps) else "",
-            "more_steps": len(rows) > 120, "input": [line for a in args for line in describe(a)],
-            "result": describe(unpack(row["output"],row["serialization"])),
-            "error": errors, "steps": steps,
+    inputs = [line for a in args for line in describe(a)]
+    result = describe(unpack(row["output"], row["serialization"]))
+    events = [entry for step in steps for entry in step.pop("events")]
+    if inputs:
+        events.insert(0, event("input", "任务输入", inputs, workflow_id, None, run["started_at"]))
+    if result:
+        events.append(event("result", "已保存的任务结果", result, workflow_id, None, run["completed_at"]))
+    if errors and not any(entry["kind"] == "error" for entry in events):
+        events.append(event("error", "已保存的任务错误", errors, workflow_id, None, run["completed_at"]))
+    return {"run": run, "subject": subject, "more_steps": more_steps, "input": inputs,
+            "result": result, "error": errors, "steps": steps, "events": events,
             "parents": refs["parents"], "children": refs["children"]}
 
 
 def trace_names():
     return [f"{prefix}.{step}{suffix}" for prefix in ("JobWorkflows","ProposalWorkflows","ResearchWorkflows")
-             for step in TRACE_FIELDS for suffix in ("", ".v2")]
+             for step in TRACE_FIELDS for suffix in VERSIONS]
 
 
 class UsageTotals:
@@ -391,29 +532,207 @@ class UsageTotals:
                 "artifacts": len({m[1] for m in metrics if m[0] == "artifact"})}
 
 
-def calls_page(metadata, before):
-    # Only inspect telemetry-producing steps. Page through bounded batches, also
-    # when an earlier provider stored no trace for an otherwise eligible step.
+RECORDED_COLUMNS = ", ".join(f"i.{field}" for field in SUMMARY_FIELDS)
+HISTORICAL_TIME = "COALESCE(o.started_at_epoch_ms,o.completed_at_epoch_ms,0)"
+HISTORICAL_ID = "printf('h-%019d',o.rowid)"
+APP_WORKFLOW = "(w.application_name='assistant' OR w.application_name IS NULL)"
+PAGE_SIZE = 40
+HISTORY_SCAN = 160
+
+
+def summarize_recorded(row):
+    return recorded_summary(row, invocation_module(row["step"], row["component"]))
+
+
+def historical_summary(row, step):
+    call = step["call"]
+    if not call:
+        return None
+    start, end = row["started_at_epoch_ms"], row["completed_at_epoch_ms"]
+    return {**call, "id": f"h-{row['cursor']:019d}", "workflow": row["workflow_uuid"], "number": row["function_id"],
+            "time": start or end or 0, "ended_at": end,
+            "duration_ms": end - start if start is not None and end is not None and end >= start else None,
+            "status": "error" if step["error"] else "success", "source": "checkpoint",
+            "step": short_name(row["function_name"]), "attempt": None}
+
+
+def _old_calls(db, before_time, before_id):
     names = trace_names()
-    placeholders = ",".join("?" for _ in names)
+    marks = ",".join("?" for _ in names)
+    rows = db.execute(f"""SELECT o.rowid AS cursor, o.*, w.name, w.attributes
+        FROM operation_outputs o JOIN workflow_status w USING(workflow_uuid)
+        WHERE {APP_WORKFLOW} AND o.function_name IN ({marks}) AND o.output IS NOT NULL
+        AND ({HISTORICAL_TIME},{HISTORICAL_ID}) < (?,?)
+        ORDER BY {HISTORICAL_TIME} DESC, o.rowid DESC LIMIT ?""",
+        [*names, before_time, before_id, HISTORY_SCAN + 1]).fetchall()
+    return rows[:HISTORY_SCAN], len(rows) > HISTORY_SCAN
+
+
+def _recorded_for_step(db, workflow, number):
+    return [summarize_recorded(row) for row in db.execute(f"""
+        SELECT {RECORDED_COLUMNS}, w.status AS workflow_status
+        FROM model_history.invocations i JOIN workflow_status w ON w.workflow_uuid=i.workflow
+        WHERE i.workflow=? AND i.number=? ORDER BY i.time DESC LIMIT 40""", (workflow, number))]
+
+
+def _call_row(db, summary, row, step=None):
+    task = (step or {}).get("subject") or clean((json.loads(row["attributes"] or "{}") or {}).get("title"))
+    if not task:
+        source, item = item_titles(db, summary["workflow"])
+        task = item or source
+    if not task:
+        context = db.execute("""SELECT serialization,output FROM operation_outputs
+            WHERE workflow_uuid=? AND function_id<=? AND function_name IN
+            ('ProposalWorkflows.read_review','ProposalWorkflows.organize_source','ProposalWorkflows.draft')
+            ORDER BY function_id DESC LIMIT 1""", (summary["workflow"], summary["number"])).fetchone()
+        if context:
+            task = clean(values(unpack(context["output"], context["serialization"])).get("title"))
+    action, _ = STEPS.get(summary["step"], (summary["step"] or "调用 Agent", "Agent"))
+    return {**summary, "task": task or label(row["name"], {}), "action": action,
+            "subject": task or "", "result": [], "error": [], "call": summary}
+
+
+def calls_page(metadata, before_time, before_id):
+    """Page by observed start time with a stable tie-breaker for concurrent records."""
     with closing(metadata.connect()) as db:
-        rows = db.execute(f"""SELECT o.rowid AS cursor,o.*,w.name,w.attributes FROM operation_outputs o
-            JOIN workflow_status w USING(workflow_uuid) WHERE (w.application_name='assistant' OR w.application_name IS NULL)
-            AND o.rowid < ? AND o.function_name IN ({placeholders}) ORDER BY o.rowid DESC LIMIT 41""",
-            [before,*names]).fetchall()
-        calls = []
-        for row in rows[:40]:
+        have_recorded = attach_invocations(db, metadata)
+        fresh = []
+        if have_recorded:
+            rows = db.execute(f"""SELECT {RECORDED_COLUMNS}, w.status AS workflow_status, w.name, w.attributes
+                FROM model_history.invocations i JOIN workflow_status w ON w.workflow_uuid=i.workflow
+                WHERE {APP_WORKFLOW} AND (i.time,i.id)<(?,?) ORDER BY i.time DESC, i.id DESC LIMIT ?""",
+                (before_time, before_id, PAGE_SIZE + 1)).fetchall()
+            fresh = [_call_row(db, summarize_recorded(row), row) for row in rows]
+        old = []
+        rows, more_history = _old_calls(db, before_time, before_id)
+        for row in rows:
             step = business_step(row)
-            if not step or not step["call"]:
+            summary = historical_summary(row, step)
+            if not summary:
                 continue
-            task = step["subject"] or (json.loads(row["attributes"] or "{}") or {}).get("title")
-            if not task:
-                context = db.execute("""SELECT serialization,output FROM operation_outputs
-                    WHERE workflow_uuid=? AND function_id<? AND function_name IN
-                    ('ProposalWorkflows.read_review','ProposalWorkflows.organize_source','ProposalWorkflows.draft')
-                    ORDER BY function_id DESC LIMIT 1""", (row["workflow_uuid"],row["function_id"])).fetchone()
-                if context:
-                    task = clean(values(unpack(context["output"],context["serialization"])).get("title"))
-            calls.append({"workflow": row["workflow_uuid"], "task": task or label(row["name"], {}),
-                          "time": row["started_at_epoch_ms"], **step})
-    return {"calls": calls,"next": rows[39]["cursor"] if len(rows)>40 else None}
+            if have_recorded and summary not in merge_calls(_recorded_for_step(db, summary["workflow"], summary["number"]), summary):
+                continue
+            old.append(_call_row(db, summary, row, step))
+        # Stop at the oldest inspected history row if additional checkpoints
+        # might belong before the remaining recorded rows.
+        floor = (0, "")
+        if more_history:
+            last = rows[-1]
+            floor = (last["started_at_epoch_ms"] or last["completed_at_epoch_ms"] or 0, f"h-{last['cursor']:019d}")
+        key = lambda entry: (entry["time"], entry["id"])
+        combined = sorted((entry for entry in [*fresh, *old] if key(entry) >= floor), key=key, reverse=True)
+        page = combined[:PAGE_SIZE]
+        cursor = key(page[-1]) if len(combined) > PAGE_SIZE else floor if more_history else None
+        return {"calls": page, "next": f"{cursor[0]}:{cursor[1]}" if cursor else None}
+
+
+def _historical_turns(events):
+    """Read only well-defined fields from previously stored model/CLI events."""
+    turns, turn, tools = [], None, {}
+    for entry in events:
+        if not isinstance(entry, dict):
+            continue
+        if len(turns) >= 24:
+            break
+        if entry.get("kind") == "request" or entry.get("type") == "turn.started":
+            prompt = []
+            for part in event_parts(entry):
+                kind = part.get("part_kind")
+                if kind in {"user-prompt", "system-prompt", "tool-return", "retry-prompt"}:
+                    prompt.append({"kind": kind, "content": part.get("content")})
+                if kind in {"tool-return", "retry-prompt"} and part.get("tool_call_id") in tools:
+                    tools[part["tool_call_id"]].update(result=part.get("content"), status=kind)
+            turn = {"number": len(turns) + 1, "input": prompt or None, "instructions": entry.get("instructions"),
+                    "tool_calls": [], "output": []}
+            turns.append(turn)
+            continue
+        event_type = entry.get("type")
+        if entry.get("kind") != "response" and event_type not in {"item.completed", "turn.completed", "turn.failed"}:
+            continue
+        if event_type == "item.completed" and values(entry.get("item")).get("type") not in {
+            "agent_message", "web_search", "mcp_tool_call", "command_execution"
+        }:
+            continue
+        if turn is None:
+            turn = {"number": len(turns) + 1, "tool_calls": [], "output": []}
+            turns.append(turn)
+        for part in event_parts(entry):
+            kind = part.get("part_kind")
+            if kind == "text":
+                turn["output"].append({"kind": kind, "content": part.get("content")})
+            elif kind in {"tool-call", "native-tool-call", "builtin-tool-call"}:
+                call = {"name": part.get("tool_name"), "id": part.get("tool_call_id"), "arguments": part.get("args")}
+                turn["tool_calls"].append(call)
+                tools[call["id"]] = call
+            elif kind in {"native-tool-return", "builtin-tool-return"} and part.get("tool_call_id") in tools:
+                tools[part["tool_call_id"]]["result"] = part.get("content")
+        if entry.get("type") == "item.completed":
+            item = values(entry.get("item"))
+            kind = item.get("type")
+            if kind == "agent_message":
+                turn["output"].append(item.get("text"))
+            elif kind in {"web_search", "mcp_tool_call", "command_execution"}:
+                turn["tool_calls"].append({"name": item.get("tool") or kind, "id": item.get("id"),
+                    "arguments": item.get("arguments", item.get("action", item.get("query", item.get("command")))),
+                    "result": item.get("result", item.get("aggregated_output", item.get("error"))),
+                    "status": item.get("status", item.get("exit_code"))})
+        if entry.get("usage"):
+            turn["usage"] = entry["usage"]
+        if event_type == "turn.failed" and entry.get("error"):
+            turn["error"] = entry["error"]
+    return turns
+
+
+def _checkpoint_detail(row):
+    if row is None:
+        return {"checkpoint_result": None, "checkpoint_error": None, "checkpoint": None, "checkpoint_time": None}
+    encoding = row["serialization"]
+    result = unpack(row["output"], encoding)
+    return {"checkpoint_result": safe_payload(result), "checkpoint_error": describe_error(row["error"], encoding) or None,
+            "checkpoint": "error" if row["error"] else "saved", "checkpoint_time": row["completed_at_epoch_ms"]}
+
+
+def call_detail(metadata, call_id):
+    """Fetch one invocation and the matching durable step result when available."""
+    with closing(metadata.connect()) as db:
+        if call_id.startswith("i-"):
+            if not attach_invocations(db, metadata):
+                return None
+            row = db.execute(f"""SELECT i.*, w.status AS workflow_status, w.name,w.attributes
+              FROM model_history.invocations i JOIN workflow_status w ON w.workflow_uuid=i.workflow
+              WHERE {APP_WORKFLOW} AND i.id=?""", (call_id,)).fetchone()
+            if row is None:
+                return None
+            summary = _call_row(db, summarize_recorded(row), row)
+            step = db.execute("SELECT output,error,serialization,completed_at_epoch_ms FROM operation_outputs WHERE workflow_uuid=? AND function_id=?",
+                              (row["workflow"], row["number"])).fetchone()
+            capture = dict.fromkeys(("input", "instructions", "tools_available", "model_output", "result", "error"))
+            capture.update(json.loads(row["detail"]))
+            # A later attempt can produce the durable output for this step.
+            # Keep that result attached only to a recorded successful invocation.
+            if summary["status"] != "success" and step is not None and step["error"] is None:
+                step = None
+            return {**summary, **_checkpoint_detail(step), **capture}
+        row = db.execute(f"""SELECT o.rowid AS cursor,o.*,w.name,w.attributes FROM operation_outputs o
+            JOIN workflow_status w USING(workflow_uuid) WHERE {APP_WORKFLOW} AND o.rowid=?""",
+            (int(call_id[2:]),)).fetchone()
+        if row is None:
+            return None
+        step = business_step(row)
+        summary = historical_summary(row, step) if step else None
+        if summary is None:
+            return None
+        process = saved_process(summary["step"], values(unpack(row["output"], row["serialization"])))
+        events = process.get("events") or []
+        turns = _historical_turns(events[:240])
+        first = turns[0] if turns else {}
+        last = turns[-1] if turns else {}
+        capture = {"input": first.get("input"), "instructions": first.get("instructions"), "tools_available": None,
+                   "model_output": last.get("output") or None, "result": None,
+                   "error": step["error"] or None, "turns": turns}
+        bounded = BoundedPayload()
+        captured = bounded.clean(capture)
+        coverage = {key: "checkpoint" if capture.get(key) else "unknown"
+                    for key in ("input", "instructions", "tools_available", "model_output", "result")}
+        return {**_call_row(db, summary, row, step), **_checkpoint_detail(row), **captured,
+                "coverage": coverage, "truncated": bounded.truncated or len(events) > 240 or len(turns) >= 24}

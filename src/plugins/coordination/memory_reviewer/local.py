@@ -10,6 +10,7 @@ from pydantic_ai.models import infer_model
 from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 from assistant.components.data.memory.models import MemoryRevision
 from logger import trace_call
+from plugins._shared.local.observe import run_agent
 
 
 class MemoryReviewer:
@@ -26,6 +27,6 @@ class MemoryReviewer:
     async def review(self, feedback, earlier, notes, instructions):
         prompt = json.dumps({"human_review": feedback.model_dump(), "prior_observations": earlier,
                              "current_notes": {n.role: n.content for n in notes}}, ensure_ascii=False)
-        async with asyncio.timeout(self.timeout), self.agent:
-            result = await self.agent.run(prompt, instructions=instructions + "\nMaintain only supplied Organizer and Proposer notebooks, within 4,000 characters each. Return complete text for changed roles, null for unchanged roles, empty string when last preference is withdrawn. Put provenance and reason in review result. Application owns permissions, tools, role definitions and approval requirements.")
+        async with asyncio.timeout(self.timeout) as deadline, self.agent:
+            result = await run_agent(self.agent, prompt, instructions=instructions + "\nMaintain only supplied Organizer and Proposer notebooks, within 4,000 characters each. Return complete text for changed roles, null for unchanged roles, empty string when last preference is withdrawn. Put provenance and reason in review result. Application owns permissions, tools, role definitions and approval requirements.", deadline=deadline)
         return result.output

@@ -12,6 +12,7 @@ from assistant.components.data.sources.models import SourceMaterial
 from assistant.components.coordination.organizer.models import OrganizedInformation
 from assistant.runtime.agent_context import current_instructions, task_guidance
 from logger import get_logger, trace_call
+from plugins._shared.local.observe import run_agent
 
 
 class InformationOrganizer:
@@ -50,9 +51,9 @@ For an archive, fill archive_requirements with reusable material and supporting 
         started = monotonic()
         self.logger.info('kind=agent provider=local Organizing input: title=%r source=%s version=%d.', source.title, source.kind, source.version)
         try:
-            async with asyncio.timeout(self.timeout):
+            async with asyncio.timeout(self.timeout) as deadline:
                 async with self.agent:
-                    result = await self.agent.run(source.context_content, instructions=current_instructions())
+                    result = await run_agent(self.agent, source.context_content, instructions=current_instructions(), deadline=deadline)
         except asyncio.CancelledError:
             self.logger.warning('Input organization cancelled: title=%r.', source.title)
             raise

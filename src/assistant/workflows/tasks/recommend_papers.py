@@ -85,10 +85,14 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
     focused_papers = focused_tasks.focused_papers
     should_refresh_focused_papers = focused_tasks.should_refresh_focused_papers
     read_focused_topics = focused_tasks.read_focused_topics
+    read_focused_ideas = focused_tasks.read_focused_ideas
+    plan_focused_queries = focused_tasks.plan_focused_queries
     search_focused_topic = focused_tasks.search_focused_topic
+    search_focused_group = focused_tasks.search_focused_group
     focused_paper_seen = focused_tasks.focused_paper_seen
     read_focused_evidence = focused_tasks.read_focused_evidence
     assess_focused_paper = focused_tasks.assess_focused_paper
+    assess_focused_idea_paper = focused_tasks.assess_focused_idea_paper
     save_focused_papers = focused_tasks.save_focused_papers
     sync_focused_dashboard = focused_tasks.sync_focused_dashboard
     sync_focused_research_feed = focused_tasks.sync_focused_research_feed

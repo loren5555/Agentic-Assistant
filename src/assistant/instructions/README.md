@@ -28,7 +28,8 @@ is used when local and Codex providers implement the same responsibility.
 | Discover public material | [discover-research](discover-research.md) | Discovery |
 | Read candidate evidence | [read-evidence](read-evidence.md) | EvidenceReader |
 | Evaluate reading value | [assess-recommendation](assess-recommendation.md) | Recommender |
-| Find a reading lead for a watched Idea | [assess-focused-paper](assess-focused-paper.md) | Recommender |
+| Plan public searches for a watched Idea | [plan-focused-search](plan-focused-search.md) | Recommender |
+| Match paper evidence to a watched Idea | [assess-focused-paper](assess-focused-paper.md) | Recommender |
 | Rank available candidates | [rank-candidates](rank-candidates.md) | Recommender Rank |
 | Prepare Chinese browsing text | [translate-pool](translate-pool.md) | Pool translator |
 | Match research directions | [tag-directions](tag-directions.md) | Readers and Pool translator |
@@ -96,3 +97,5 @@ does not bypass this gate. Newest-item categories retain their date requirements
 | P31 | Existing personal notebooks retained in their established scope; no bulk rewrite. |
 | P32 | [Quality](recommendation-quality.md) and [Pool language](pool-language.md) |
 | P33 | [tag-directions](tag-directions.md) |
+| P34 | [plan-focused-search](plan-focused-search.md) |
+| P35 | [assess-focused-paper](assess-focused-paper.md) |

@@ -1,4 +1,5 @@
-import {lines, showCall} from './agents.js';
+import {callStatus, showCall} from './agents.js';
+import {lines} from './records.js';
 import {
   $,
   state,
@@ -6,6 +7,7 @@ import {
   terminal,
   el,
   button,
+  externalLink,
   notice,
   date,
   duration,
@@ -79,23 +81,114 @@ function links(title, items) {
   for (const item of items) group.append(button(`${item.title} · ${labels[item.status]||item.status}`, () => openDetail(item.id), 'link-button'));
   return group;
 }
-async function openDetail(id) {
+async function openDetail(id, number, subject) {
   state.detail = id;
+  state.detailSubject = subject;
   state.detailSignature = null;
-  $('drawer').hidden = false;
-  $('drawer-backdrop').hidden = false;
+  const drawer = $('drawer');
   $('detail-title').textContent = '读取执行详情…';
   $('detail-content').replaceChildren();
   $('detail-actions').replaceChildren();
   $('detail-meta').replaceChildren();
+  if (!drawer.open) drawer.showModal();
+  else $('close-detail').focus();
+  drawer.scrollTop = 0;
   await refreshDetail();
+  if (number != null && state.detail === id) revealStep(id, number);
 }
+
+function stepId(workflow, number) {
+  return `activity-step-${workflow}-${number}`;
+}
+
+function revealStep(workflow, number) {
+  const node = $(stepId(workflow, number));
+  if (node) {
+    node.open = true;
+    node.querySelector('summary').focus({preventScroll: true});
+    node.scrollIntoView({block: 'nearest'});
+  }
+}
+
+const eventLabels = {
+  input: '输入',
+  evidence: '材料与证据',
+  decision: '助手决定',
+  feedback: '人工反馈与审批',
+  result: '成果',
+  result_link: '成果链接',
+  error: '错误',
+  disposition: '处理状态',
+  reuse: '复用检查点'
+};
+
+function timeline(events, stepIds) {
+  const section = el('section', undefined, 'execution-timeline');
+  section.append(el('h3', '执行经过'));
+  const items = el('ol');
+  for (const event of events) {
+    const row = el('li');
+    const meta = el('div', undefined, 'execution-event-meta');
+    const label = eventLabels[event.kind];
+    if (label) meta.append(el('span', label, 'quiet-tag'));
+    meta.append(el('span', event.time ? date(event.time) : '时间未记录'));
+    row.append(meta, el('h4', event.title || label || '已保存记录'));
+    const link = externalLink('打开相关页面 ↗', event.url);
+    if (link) row.append(link);
+    if (stepIds.has(stepId(event.workflow, event.number))) {
+      row.append(button('查看这一步', () => revealStep(event.workflow, event.number), 'link-button'));
+    }
+    const details = event.details || [];
+    let target = row;
+    if (!['feedback', 'error'].includes(event.kind) && details.join('').length > 800) {
+      target = el('details', undefined, 'execution-event-content');
+      target.append(el('summary', '展开记录内容'));
+      row.append(target);
+    }
+    for (const detail of details) target.append(el('p', detail, 'trace-text'));
+    items.append(row);
+  }
+  section.append(items);
+  return section;
+}
+
+function renderStep(step, subject) {
+  const node = el('details', undefined, 'activity-step');
+  node.id = stepId(step.workflow, step.number);
+  const heading = el('summary', step.subject ? `${step.action} · ${step.subject}` : step.action);
+  if (step.module) heading.append(el('span', step.module, 'quiet-tag'));
+  node.append(heading);
+  const checkpoint = {saved: '已保存检查点', error: '检查点记录了错误', reused: '已复用检查点'}[step.checkpoint];
+  if (step.time || checkpoint) {
+    node.append(el('p', [step.time && date(step.time), checkpoint].filter(Boolean).join(' · '), 'hint'));
+  }
+  const calls = step.calls?.length ? step.calls : (step.call ? [step.call] : []);
+  if (calls.length) {
+    const list = el('ul', undefined, 'step-call-list');
+    for (const call of calls) {
+      const status = callStatus(call.status);
+      const name = [call.module || step.module, status, call.model, call.time && date(call.time)].filter(Boolean).join(' · ');
+      const item = el('li');
+      const open = button(name ? `查看调用 · ${name}` : '查看 Agent 调用',
+        () => showCall({...step, call}, step.workflow, step.subject || subject), 'link-button');
+      open.setAttribute('aria-haspopup', 'dialog');
+      item.append(open);
+      list.append(item);
+    }
+    node.append(el('h3', 'Agent 调用'), list);
+  }
+  node.append(lines('步骤输入', step.input));
+  if (step.error?.length) node.append(lines('步骤错误', step.error));
+  node.append(lines('步骤结果', step.result));
+  return node;
+}
+
 async function refreshDetail() {
   const id = state.detail;
   if (!id) return;
   try {
     const data = await api(`/panel/runs/${encodeURIComponent(id)}/activity`);
-    if (state.detail !== id) return;
+    if (state.detail !== id || !$('drawer').open) return;
     if (!data.run) throw new Error('服务版本需要更新');
     const signature = JSON.stringify({
       ...data,
@@ -111,7 +204,8 @@ async function refreshDetail() {
     }
     state.detailSignature = signature;
     const run = data.run;
-    $('detail-title').textContent = data.subject || run.title;
+    const subject = data.subject || state.detailSubject || run.title;
+    $('detail-title').textContent = subject;
     const meta = el('div');
     meta.append(badge(run.status));
     if (run.trigger) meta.append(el('span', run.trigger, 'trigger-tag'));
@@ -134,32 +228,31 @@ async function refreshDetail() {
     if (terminal.has(run.status)) actions.push(button('删除记录', () => deletePreview([id]), 'danger subtle'));
     $('detail-actions').replaceChildren(...actions);
     const content = document.createDocumentFragment();
-    if (data.error.length) content.append(lines('错误信息', data.error));
-    if (data.input.length) content.append(lines('任务输入', data.input));
-    if (data.result.length) content.append(lines('执行结果', data.result));
-    if (data.steps.length) content.append(el('h3','处理过程'));
-    for (const step of data.steps) {
-      const node = el('details', undefined, 'activity-step');
-      node.id='activity-step-'+step.workflow+'-'+step.number;
-      const heading=el('summary', step.subject ? `${step.action}：${step.subject}` : step.action);
-      heading.append(el('span',step.module,'quiet-tag'));
-      node.append(heading);
-      for (const text of step.error.concat(step.result)) node.append(el('p',text));
-      if (!step.result.length && !step.error.length) node.append(el('p','已执行，此步骤没有单独的输出。','hint'));
-      if (step.call) node.append(button('查看 Agent 调用',()=>showCall(step,step.workflow,step.subject || data.subject || run.title),'link-button'));
-      content.append(node);
+    const events = data.events || [];
+    const rootKinds = new Set(events.filter(event => event.workflow === id && event.number == null).map(event => event.kind));
+    if (!rootKinds.has('input')) content.append(lines('任务输入', data.input));
+    if (data.error?.length && !rootKinds.has('error')) content.append(lines('错误信息', data.error));
+    if (!rootKinds.has('result')) content.append(lines('执行结果', data.result));
+    const steps = (data.steps || []).map(step => renderStep(step, subject));
+    const stepsTitle = el('h3', '业务步骤');
+    stepsTitle.tabIndex = -1;
+    if (events.length && steps.length) {
+      content.append(button('跳转到业务步骤 ↓', () => {
+        stepsTitle.focus({preventScroll: true});
+        stepsTitle.scrollIntoView({block: 'start'});
+      }, 'link-button'));
     }
-    if (data.more_steps) content.append(el('p','已显示前 120 个业务步骤，打开下级任务可继续查看。','hint'));
+    if (events.length) content.append(timeline(events, new Set(steps.map(node => node.id))));
+    if (steps.length) content.append(stepsTitle, ...steps);
+    else content.append(el('p', '业务步骤未记录。', 'hint'));
+    if (data.more_steps) content.append(el('p', '此处显示部分记录。打开下级任务可查看其保存的步骤。', 'hint'));
     if (data.children.length) content.append(links('下级任务', data.children));
     if (data.parents.length) content.append(links('所属任务', data.parents));
-    if (!data.steps.length && !data.children.length && !data.result.length && !data.error.length)
-      content.append(el('p','当前没有已保存的业务结果。','hint'));
-    // Preserve folded sections during periodic refresh.
-    const previous = [...$('detail-content').querySelectorAll('details')].map(node => node.open);
+    const activeStep = document.activeElement?.closest('.activity-step');
+    const previous = new Set([...$('detail-content').querySelectorAll('.activity-step[open]')].map(node => node.id));
+    for (const node of steps) node.open = previous.has(node.id);
     $('detail-content').replaceChildren(content);
-    [...$('detail-content').querySelectorAll('details')].forEach((node, index) => {
-      if (index < previous.length) node.open = previous[index];
-    });
+    if (activeStep && !$('record-dialog').open) $(activeStep.id)?.querySelector('summary').focus();
   } catch (error) {
     if (state.detail === id) $('detail-content').replaceChildren(el('p', '无法加载业务记录。请确认服务已运行新版后端。', 'hint'));
   }
@@ -167,8 +260,7 @@ async function refreshDetail() {
 
 function closeDetail() {
   state.detail = null;
-  $('drawer').hidden = true;
-  $('drawer-backdrop').hidden = true;
+  $('drawer').close();
 }
 
 function confirmCancel(run) {
@@ -299,9 +391,13 @@ function bindExecutions() {
   };
   $('delete-selected').onclick = () => deletePreview([...state.selected]);
   $('close-detail').onclick = closeDetail;
-  $('drawer-backdrop').onclick = closeDetail;
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !$('confirm').open) closeDetail();
+  $('drawer').addEventListener('close', () => {
+    if (!$('drawer').open) state.detail = null;
+  });
+  $('drawer').addEventListener('click', event => {
+    if (event.target !== $('drawer')) return;
+    const {left, right, top, bottom} = $('drawer').getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) closeDetail();
   });
 
   $('show-errors').onclick = () => {

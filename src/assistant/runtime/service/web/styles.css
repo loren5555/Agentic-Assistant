@@ -514,23 +514,18 @@ h3 {
   color: #a44940
 }
 
-#drawer-backdrop {
-  position: fixed;
-  inset: 0;
-  background: #1e30484d;
-  z-index: 4
-}
-
 #drawer {
-  position: fixed;
-  right: 0;
-  top: 0;
-  bottom: 0;
+  inset: 0 0 0 auto;
+  margin: 0;
   width: min(620px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
   background: #fff;
-  box-shadow: -10px 0 50px #14283c22;
-  z-index: 5;
-  padding: 26px;
+  padding: clamp(16px, 3vw, 26px);
   overflow: auto
 }
 

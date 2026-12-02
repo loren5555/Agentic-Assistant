@@ -16,6 +16,7 @@ from assistant.components.execution.task_worker.protocol import TaskWorkerProtoc
 from assistant.runtime.records import ExecutionProcess
 from assistant.runtime.agent_context import writing_guidance, task_guidance
 from logger import get_logger, trace_call
+from plugins._shared.local.observe import run_agent
 from plugins._shared.local.config import LocalSettings
 from plugins.execution.tools import load_toolsets
 
@@ -82,9 +83,9 @@ performed by the dedicated Planner capability.
         self.logger.info("kind=agent provider=local action=complete_task Completing approved task: title=%r model=%s source_version=%d timeout=%.0fs.",
                          task.proposal.title[:120], self.settings.worker_model, task.source.version, self.settings.worker_timeout_seconds)
         try:
-            async with asyncio.timeout(self.settings.worker_timeout_seconds):
+            async with asyncio.timeout(self.settings.worker_timeout_seconds) as deadline:
                 async with self.agent:
-                    response = await self.agent.run(prompt)
+                    response = await run_agent(self.agent, prompt, deadline=deadline)
         except asyncio.CancelledError:
             self.logger.warning("kind=agent provider=local action=complete_task Agent invocation cancelled: elapsed=%.2fs.", monotonic() - started)
             raise

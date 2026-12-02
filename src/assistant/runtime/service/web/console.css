@@ -815,10 +815,6 @@ h1 {
   color: #ac5648
 }
 
-#drawer {
-  z-index: 6
-}
-
 .infrastructure {
   display: none
 }
@@ -1260,3 +1256,222 @@ main {font-variant-numeric:tabular-nums}
 .home-status .stat {display:inline-flex;align-items:center;gap:6px;padding:4px 8px;color:var(--muted);font-size:12px}
 .home-queues {margin-top:16px;padding:12px 18px}.home-queues summary {cursor:pointer;font-size:12px}
 @media(max-width:850px){.home-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.research-panel {
+  margin-bottom: 20px;
+}
+
+.research-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.research-group {
+  min-width: 0;
+  padding: 14px 18px 16px;
+}
+
+.research-group + .research-group {
+  border-inline-start: 1px solid var(--line);
+}
+
+.research-group h3, .research-item h4 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.research-item {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.research-item p {
+  margin: 5px 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.research-item-actions, .execution-event-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.research-item-actions time, .execution-event-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.execution-timeline ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-inline-start: 2px solid var(--line);
+}
+
+.execution-timeline li {
+  margin: 0 0 14px;
+  padding: 8px 14px;
+  overflow-wrap: anywhere;
+}
+
+.execution-timeline h4 {
+  margin: 6px 0;
+  font-size: 14px;
+}
+
+.trace-text {
+  white-space: pre-wrap;
+  margin: 6px 0;
+}
+
+.execution-event-content summary {
+  cursor: pointer;
+  color: var(--accent);
+  padding: 4px 0;
+}
+
+.step-call-list {
+  margin: 0;
+  padding-inline-start: 16px;
+}
+
+.record-dialog:has(.invocation-record) {
+  width: min(780px, 100vw);
+}
+
+.record-dialog header h2 {
+  overflow-wrap: anywhere;
+}
+
+.invocation-meta {
+  margin-bottom: 14px;
+}
+
+.invocation-record .record-fields {
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.invocation-meta summary {
+  cursor: pointer;
+  padding: 8px 0 4px;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.trace-layout {
+  display: grid;
+  grid-template-columns: 145px minmax(0, 1fr);
+  gap: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.record-dialog:has(.invocation-record) #record-body, #drawer {
+  scrollbar-color: var(--line) var(--canvas);
+}
+
+.trace-navigation {
+  align-self: start;
+}
+
+.trace-navigation ol {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  max-height: 24rem;
+  overflow: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+
+.trace-navigation button {
+  width: 100%;
+  text-align: start;
+}
+
+.trace-navigation button[aria-pressed=true] {
+  background: var(--raised);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.trace-selection h3 {
+  margin: 5px 0 12px;
+}
+
+.trace-payload h4, .trace-tool-actions h4 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+}
+
+.trace-payload p, .trace-tool-actions p {
+  margin: 0 0 12px;
+}
+
+.trace-payload pre {
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+.trace-tool-actions ol {
+  margin: 0;
+  padding-inline-start: 22px;
+}
+
+.trace-tool-actions details {
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+
+.trace-tool-actions summary {
+  cursor: pointer;
+}
+
+.research-item-actions a:focus-visible, .execution-timeline a:focus-visible, .activity-section a:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+@media (max-width: 850px) {
+  .research-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .research-group + .research-group {
+    border-inline-start: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 580px) {
+  .record-dialog:has(.invocation-record) :is(header, #record-body, #record-actions) {
+    padding: 13px 16px;
+  }
+
+  .trace-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .trace-navigation ol {
+    display: flex;
+  }
+
+  .trace-navigation li {
+    flex: 0 0 auto;
+  }
+}

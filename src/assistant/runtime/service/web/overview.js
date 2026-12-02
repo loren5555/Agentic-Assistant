@@ -5,6 +5,7 @@ import {
   $,
   el,
   button,
+  externalLink,
   date,
   duration,
   badge,
@@ -16,35 +17,91 @@ import {
 } from './executions.js';
 
 const focusedStates = {
-  idle: '还没有生成推荐。在 Notion Ideas 勾选 Daily Paper Watch，填写 Public Paper Topic 和待解问题。',
-  no_topics: '还没有可跟踪的问题。在进行中的 Idea 勾选 Daily Paper Watch，填写 Public Paper Topic 和待解问题。',
-  no_matches: '这期没有找到值得推荐的新论文。',
-  unavailable: '这期未能完成论文推荐。'
+  idle: '还没有生成推荐。可以在 Notion Ideas 为正在推进的 Idea 勾选 Daily Paper Watch。',
+  no_topics: '本期没有符合条件的 Idea。可以在 Developing 或 Testing 等活跃状态的 Idea 勾选 Daily Paper Watch，并补充研究记录。',
+  no_matches: '已完成本期检索，暂无符合推荐条件的新论文。',
+  unavailable: '本期论文推荐未能完成。'
 };
 
 const focusedFailures = {
-  ideas: 'Notion Ideas', aminer: 'AMiner', arxiv: 'arXiv',
-  evidence: '论文原文读取', assessment: '论文筛选', storage: '本地推荐记录', workflow: '推荐流程'
+  ideas: '读取 Idea 研究记录', planning: '规划检索主题', aminer: '检索 AMiner', arxiv: '检索 arXiv',
+  evidence: '读取论文原文', assessment: '评估论文', storage: '读取已保存结果', workflow: '运行论文推荐'
 };
 
 function focusedLink(text, href, className) {
-  const link = el('a', text, className);
-  if (/^https?:\/\//i.test(href)) {
-    link.href = href;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
+  return externalLink(text, href, className) || el('span', text, className);
+}
+
+const researchGroups = [
+  ['action', '待我处理', '暂无需要你处理的记录。'],
+  ['result', '成果可查看', '暂无已保存的成果。'],
+  ['issue', '异常与阻塞', '暂无已记录的异常或阻塞。']
+];
+
+let researchSignature;
+function renderResearch(research) {
+  const signature = JSON.stringify(research ?? null);
+  if (signature === researchSignature) return;
+  researchSignature = signature;
+  const container = $('research-items');
+  if (!research) {
+    $('research-snapshot').textContent = '此服务版本没有研究事项摘要。';
+    container.replaceChildren();
+    return;
   }
-  return link;
+  $('research-snapshot').textContent = research.as_of
+    ? `根据最近保存的研究记录 · 截至 ${date(research.as_of)} · 人工状态可能已更新`
+    : '根据已保存的研究记录 · 人工状态可能已更新';
+  const items = research.items || [];
+  container.replaceChildren(...researchGroups.map(([kind, label, empty]) => {
+    const group = el('section', undefined, 'research-group');
+    group.append(el('h3', label));
+    const records = items.filter(item => item.kind === kind);
+    if (!records.length) group.append(el('p', empty, 'hint research-empty'));
+    for (const item of records) {
+      const row = el('article', undefined, 'research-item');
+      row.append(el('h4', item.title || '未记录标题'));
+      row.append(el('p', item.reason || '原因未记录'));
+      const actions = el('div', undefined, 'research-item-actions');
+      if (item.workflow) actions.append(button('查看执行', () => openDetail(item.workflow, null, item.title), 'link-button'));
+      const notion = externalLink(item.link_label || (kind === 'result' ? '打开成果 ↗' : '打开 Notion ↗'), item.url);
+      if (notion) actions.append(notion);
+      if (item.time) {
+        const time = new Date(item.time);
+        if (Number.isFinite(time.valueOf())) {
+          const stamp = el('time', date(item.time));
+          stamp.dateTime = time.toISOString();
+          actions.append(stamp);
+        }
+      }
+      if (actions.childNodes.length) row.append(actions);
+      group.append(row);
+    }
+    return group;
+  }));
 }
 
 function renderFocused(edition = {status: 'idle'}) {
-  $('focused-date').textContent = edition.day ? `${edition.day}${edition.stale ? ' · 往期' : ''}` : '';
+  $('focused-date').textContent = edition.day ? `${edition.day} · 上海日期${edition.stale ? ' · 往期' : ''}` : '';
   const content = [];
   if (focusedStates[edition.status]) content.push(el('p', focusedStates[edition.status], 'hint'));
-  const failures = (edition.failures || []).map(source => focusedFailures[source]).filter(Boolean);
-  if (failures.length) content.push(el('p', `${failures.join('、')}出现异常，本期结果可能不完整。`, 'hint focused-failure'));
+  if (edition.status === 'ready' && edition.failures?.length) {
+    content.push(el('p', '本期有推荐，部分步骤未完成。', 'hint focused-failure'));
+  }
+  const failures = [...new Set((edition.failures || [])
+    .filter(stage => Object.hasOwn(focusedFailures, stage))
+    .map(stage => focusedFailures[stage]))];
+  if (failures.length) content.push(el('p', `受影响的步骤 · ${failures.join('、')}`, 'hint focused-failure'));
   if (edition.failures?.includes('aminer') && edition.papers?.some(paper => paper.search_source === 'arxiv')) {
     content.push(el('p', '本期含 arXiv 补充结果。', 'hint'));
+  }
+  if (edition.ideas?.length) {
+    const ideas = el('div', undefined, 'focused-paper-actions');
+    ideas.append(el('span', '本期跟踪的 Idea ·', 'hint'),
+      ...edition.ideas.map(idea => focusedLink(idea.title, idea.url, 'text-link')));
+    content.push(ideas);
+  } else if (edition.status === 'ready' || edition.status === 'no_matches') {
+    content.push(el('p', '历史记录未保存本期跟踪的 Idea。', 'hint'));
   }
   for (const paper of edition.papers || []) {
     const row = el('article', undefined, 'focused-paper');
@@ -62,18 +119,17 @@ function renderFocused(edition = {status: 'idle'}) {
       el('p', paper.reason, 'focused-paper-reason'), actions);
     content.push(row);
   }
-  if (!edition.papers?.length && edition.ideas?.length) {
-    const ideas = el('div', undefined, 'focused-paper-actions');
-    ideas.append(...edition.ideas.map(idea => focusedLink(`Idea · ${idea.title}`, idea.url, 'text-link')));
-    content.push(ideas);
-  }
   $('focused-list').replaceChildren(...content);
 }
 
 async function refreshDashboard() {
   const data = await api('/panel/overview');
+  renderResearch(data.research);
   renderFocused(data.focused_papers);
-  const decisions = data.resolutions || [];
+  const covered = new Set((data.research?.items || [])
+    .filter(item => item.kind === 'action' && item.page_id)
+    .map(item => item.page_id.replaceAll('-', '')));
+  const decisions = (data.resolutions || []).filter(item => !covered.has(item.page_id.replaceAll('-', '')));
   const resolutionList = $('resolution-list');
   $('resolution-panel').hidden = decisions.length === 0;
   $('resolution-count').textContent = `${decisions.length} 项待处理`;

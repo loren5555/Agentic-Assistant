@@ -411,9 +411,10 @@ Existing discussion metadata preserves reviewer/author roles and source limitati
 
 ### Follow an Idea for focused paper leads
 
-If your Notion Ideas are missing **Daily Paper Watch** or **Public Paper Topic**,
-configure `notion.ideas_data_source_id`, stop the service, run
-`uv run python -m assistant setup`, then start the service again.
+If your Notion Ideas are missing **Daily Paper Watch**, configure
+`notion.ideas_data_source_id`, stop the service, run
+`uv run python -m assistant setup`, then start the service again. Setup also adds
+the optional **Public Paper Topic** property.
 
 To see the leads on your Notion Dashboard, set `notion.focused_dashboard_page_id`
 to its page ID in your local config and give the integration read and update
@@ -428,11 +429,11 @@ access to that source and to **Ideas**. The archive uses **Title** (title),
 to Ideas), **Why Read** (text), and **Stable ID** (text). Hide **Stable ID** in the
 reading view and leave its value in place for syncing.
 
-1. Open an active Idea with a concrete question in its **Open Question** or
-   **待解问题** field or section. If you use a section, put the question in its first
-   paragraph. Fill **Public Paper Topic** with a short public search phrase such as
-   `multi-agent credit assignment`, then check **Daily Paper Watch**. Uncheck it
-   to stop future searches for that Idea.
+1. On an active Idea such as one marked **Developing** or **Testing**, check
+   **Daily Paper Watch**. Keep observations, methods, open problems and next
+   directions in your usual Idea notes or text properties. To prioritize a
+   public topic, optionally enter a short phrase such as `multi-agent credit assignment`
+   in **Public Paper Topic**. Uncheck **Daily Paper Watch** to stop future searches.
 2. After the next deep or light run, open **研究简报 → 你可能关心** in Notion.
    To run it now, submit `uv run python -m assistant run recommend-papers --detach`.
    Each result links to the original paper and Idea and gives one reason to read it.
@@ -443,19 +444,26 @@ Each Shanghai-calendar day uses up to two eligible Ideas, ordered by most recent
 and shows zero to three papers in total. Recognized prior leads and indexed Research
 Feed publications are skipped. A completed edition with papers is reused for that
 day. If the edition is empty or failed, submit another run after changing a watch
-or when the source recovers. The edition date and message distinguish earlier
-results, no watches, no matches, and incomplete recommendations. Each selected
+or when planning or retrieval recovers. The edition date and message distinguish
+earlier results, no watches, no matches, and incomplete recommendations. Each selected
 paper has one row in the archive, with its original Shanghai edition date. The
 archive preserves edits to existing rows and retries pending editions on the
 next recommendation run. Archive failures appear in the service log. A failed
 Dashboard update can be retried by another run on the same day.
 
-The search sources receive the Public Paper Topic. AMiner `rec5` is used when its key
-is configured. The workflow searches arXiv for an Idea when the key is missing or
-rec5 yields no useful new lead. The Recommender reads the open question and public
-evidence to decide which leads are useful. Focused source errors
-can leave partial results and the broad Research Feed run continues independently.
-Keeping a lead is a manual action.
+The local Recommender uses a bounded excerpt of the Idea to plan up to three
+distinct groups of public search terms. **Public Paper Topic** is searched first
+when supplied, and is available as a fallback if planning fails. The search
+adapters receive only validated keyword groups. The Idea notes and unpublished
+observations provide context for the Recommender and its local execution details.
+AMiner `rec5` is used when its key is configured. While the edition has room, the
+workflow searches arXiv for an Idea when the key is missing or rec5 yields no
+useful new lead. It shares up to
+four evidence reads per Idea and source across the search groups. A lead pairs an
+actual observation, method, problem or direction from the Idea with an excerpt
+from the paper's primary source. Planning and source errors can leave partial
+results. The broad Research Feed run continues independently. Keeping a lead is
+a manual action.
 
 See [collection policy, public sources and costs](docs/research-collection.md),
 the [newspaper sequence diagram](docs/newspaper-sequence.md), and editable

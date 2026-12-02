@@ -16,6 +16,7 @@ from assistant.components.data.sources.models import SourceMaterial
 from assistant.components.data.workbench.models import WorkbenchItem
 from assistant.runtime.agent_context import writing_guidance, task_guidance
 from logger import get_logger, trace_call
+from plugins._shared.local.observe import run_agent
 from plugins._shared.local.config import LocalSettings
 from plugins.data.workspace.notion import Workspace
 
@@ -119,9 +120,9 @@ target_page_id for an extension. Use target_idea_page_id only for an explicitly 
         self.logger.info("kind=agent provider=local Commissioning writing: title=%r model=%s timeout=%.0fs.",
                          source.title, self.settings.curator_model, self.settings.curator_timeout_seconds)
         try:
-            async with asyncio.timeout(self.settings.curator_timeout_seconds):
+            async with asyncio.timeout(self.settings.curator_timeout_seconds) as deadline:
                 async with self.agent:
-                    response = await self.agent.run(material, output_type=NativeOutput(WritingCommission))
+                    response = await run_agent(self.agent, material, output_type=NativeOutput(WritingCommission), deadline=deadline)
         except Exception:
             self.logger.exception("Writing commission failed: title=%r elapsed=%.2fs.",
                                   source.title, monotonic() - started)
@@ -166,9 +167,9 @@ target_page_id for an extension. Use target_idea_page_id only for an explicitly 
         material = json.dumps(payload, ensure_ascii=False)
         fingerprint = hashlib.sha256(material.encode()).hexdigest()
         try:
-            async with asyncio.timeout(self.settings.curator_timeout_seconds):
+            async with asyncio.timeout(self.settings.curator_timeout_seconds) as deadline:
                 async with self.agent:
-                    response = await self.agent.run(material)
+                    response = await run_agent(self.agent, material, deadline=deadline)
         except asyncio.CancelledError:
             self.logger.warning("kind=agent provider=local action=curate_result Agent invocation cancelled: elapsed=%.2fs.", monotonic() - started)
             raise

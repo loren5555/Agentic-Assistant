@@ -9,7 +9,7 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23173e43%27/%3E%3Ctext x=%2716%27 y=%2723%27 text-anchor=%27middle%27 fill=%27white%27 font-size=%2722%27%3EA%3C/text%3E%3C/svg%3E">
     <script>try { document.documentElement.dataset.theme = localStorage.getItem("console-theme") === "light" ? "light" : "dark"; } catch {}</script>
     <link rel="stylesheet" href="/assets/styles.css">
-    <link rel="stylesheet" href="/assets/console.css?v=focused-papers-v1">
+    <link rel="stylesheet" href="/assets/console.css?v=research-trace">
   </head>
   <body>
     <aside class="sidebar">
@@ -112,7 +112,7 @@
               运行概览
             </h1>
             <p class="muted" id="view-description">
-              关注正在运行的任务、接下来的安排，以及需要处理的异常。
+              查看需要处理的研究事项、已保存的成果和执行异常。
             </p>
           </div>
           <div class="meta">
@@ -127,6 +127,15 @@
         <div id="notice" role="status" hidden>
         </div>
         <section id="view-overview" class="view">
+          <section class="panel research-panel" aria-labelledby="research-heading">
+            <div class="panel-heading">
+              <div>
+                <h2 id="research-heading">研究事项</h2>
+                <p id="research-snapshot" class="hint">正在读取已保存的研究记录…</p>
+              </div>
+            </div>
+            <div id="research-items" class="research-groups"></div>
+          </section>
           <nav class="home-summary" aria-label="工作区摘要">
             <button data-status="" class="stat"><span>24 小时执行</span><strong id="count-all">—</strong><small id="home-completed"></small></button>
             <a href="#schedules"><span>定时计划</span><strong id="home-schedules">—</strong><small>已启用 · 查看编排 →</small></a>
@@ -416,14 +425,12 @@
         </section>
       </main>
     </div>
-    <div id="drawer-backdrop" hidden>
-    </div>
-    <aside id="drawer" hidden aria-label="执行详情">
+    <dialog id="drawer" aria-labelledby="detail-title">
       <div class="drawer-top">
         <span class="eyebrow">
           RUN DETAILS
         </span>
-        <button id="close-detail" aria-label="关闭详情">
+        <button id="close-detail" aria-label="关闭执行详情" autofocus>
           ✕
         </button>
       </div>
@@ -435,7 +442,7 @@
       </div>
       <div id="detail-content">
       </div>
-    </aside>
+    </dialog>
     <dialog id="record-dialog" class="record-dialog" aria-labelledby="record-title">
       <header><div><small id="record-category"></small><h2 id="record-title"></h2></div>
         <form method="dialog"><button aria-label="关闭详情" autofocus>✕</button></form>
@@ -628,7 +635,7 @@
     <script type="importmap">
       {"imports": {"/assets/schedules.js": "/assets/schedules.js?v=summary-v4", "/assets/agents.js": "/assets/agents.js?v=summary-v4", "/assets/overview.js": "/assets/overview.js?v=summary-v4", "/assets/executions.js": "/assets/executions.js?v=summary-v4"}}
     </script>
-    <script type="module" src="/assets/app.js?v=focused-papers-v1">
+    <script type="module" src="/assets/app.js?v=research-trace">
     </script>
   </body>
 </html>

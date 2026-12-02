@@ -5,17 +5,73 @@ import re
 from assistant.components.recommendations.focused import (
     MAX_FOCUSED_TOPICS,
     FocusedIdea,
+    FocusedIdeaContext,
     FocusedTopic,
 )
+from assistant.components.recommendations.focused_queries import public_search_phrase
+from logger import get_logger
 from plugins._shared.notion.catalog import metadata
 from plugins._shared.notion.client import Client
 from plugins._shared.notion.schema import ensure_checkbox, ensure_rich_text
-from plugins.coordination.brainstorm.notion import QUESTION_FIELDS, field_or_section, is_active
+from plugins.coordination.brainstorm.notion import (
+    ACTIVE_STATES, NOTE_FIELDS, QUESTION_FIELDS, excerpt, field_or_section, is_active,
+)
 from plugins.data.sources.notion import plain_text
 
 
 WATCH = "Daily Paper Watch"
 PUBLIC_TOPIC = "Public Paper Topic"
+FOCUSED_ACTIVE_STATES = ACTIVE_STATES | {"developing", "testing"}
+FOCUSED_QUESTION_FIELDS = QUESTION_FIELDS + ("待解决问题", "待解决的问题")
+RESEARCH_FIELDS = frozenset(FOCUSED_QUESTION_FIELDS + NOTE_FIELDS + (
+    "idea", "description", "summary", "background", "motivation", "hypothesis", "hypotheses", "notes",
+    "method", "methods", "approach", "observations", "results", "preliminary results", "limitations",
+    "problems", "next steps", "direction", "directions", "possible directions", "research direction",
+    "想法", "描述", "摘要", "背景", "动机", "假设", "笔记", "方法", "观察", "实验", "初步结果", "结果",
+    "局限", "问题", "下一步", "研究方向", "可能方向",
+))
+_ATTACHMENTS = re.compile(
+    r"(?is)<(?:file|image|video|audio|pdf|attachment)\b[^>]*>(?:.*?</(?:file|image|video|audio|pdf|attachment)>|\s*)"
+    r"|<[^>]+>|!?\[[^\]\n]*\]\([^\n]*?\)|\b(?:https?://|file://|www\.)[^\s<>]+"
+)
+_HEADING = re.compile(r"^(#{1,6})\s+(.*)")
+_FEEDBACK_LABELS = {
+    "feedback", "result feedback", "human feedback", "user feedback", "researcher feedback",
+    "反馈", "验收反馈", "结果反馈", "人工反馈", "用户反馈", "研究者反馈",
+}
+logger = get_logger("plugins.data.research_feed.focused_ideas")
+
+
+def _is_feedback_label(value: str) -> bool:
+    label = re.split(r"[:：]", value, maxsplit=1)[0].strip(" *\t-")
+    return " ".join(label.casefold().split()) in _FEEDBACK_LABELS
+
+
+def _record_text(markdown: str) -> str:
+    """Take the Idea's text without following links or importing feedback sections."""
+    lines = []
+    feedback_level = 0
+    for line in _ATTACHMENTS.sub("", markdown).splitlines():
+        heading = _HEADING.match(line.strip())
+        if heading:
+            level = len(heading[1])
+            if feedback_level and level <= feedback_level:
+                feedback_level = 0
+            if not feedback_level and _is_feedback_label(heading[2]):
+                feedback_level = level
+        if not feedback_level and not _is_feedback_label(line):
+            lines.append(line)
+    return "\n".join(lines).strip()
+
+
+def _question_from_section(section: str) -> str:
+    paragraphs = re.split(r"\n\s*\n", section)
+    for paragraph in paragraphs:
+        for sentence in re.split(r"(?<=[。！？])|(?<=[.!?])\s+", paragraph):
+            question = " ".join(sentence.split())
+            if question.endswith(("?", "？")) and 6 <= len(question) <= 600:
+                return question
+    return paragraphs[0]
 
 
 class FocusedIdeas:
@@ -29,8 +85,75 @@ class FocusedIdeas:
                 ensure_checkbox(client, self.data_source_id, WATCH)
                 ensure_rich_text(client, self.data_source_id, PUBLIC_TOPIC)
 
+    def list_watched_ideas(self) -> tuple[list[FocusedIdeaContext], bool]:
+        """Read a bounded research record for each eligible watch."""
+        if not self.data_source_id:
+            return [], False
+        with Client(auth=self.token) as client:
+            fields = client.data_sources.retrieve(data_source_id=self.data_source_id)["properties"]
+            if WATCH not in fields:
+                return [], False
+            params = {
+                "data_source_id": self.data_source_id,
+                "page_size": 25,
+                "result_type": "page",
+                "filter": {"property": WATCH, "checkbox": {"equals": True}},
+                "sorts": [{"timestamp": "last_edited_time", "direction": "descending"}],
+            }
+            ideas, incomplete = [], False
+            while True:
+                batch = client.data_sources.query(**params)
+                for page in batch["results"]:
+                    context, missing_notes = self._idea_context(client, page)
+                    incomplete |= missing_notes
+                    if context is not None:
+                        ideas.append(context)
+                        if len(ideas) == MAX_FOCUSED_TOPICS:
+                            return ideas, incomplete
+                if not batch["has_more"]:
+                    return ideas, incomplete
+                params["start_cursor"] = batch["next_cursor"]
+
+    @staticmethod
+    def _idea_context(client, page: dict) -> tuple[FocusedIdeaContext | None, bool]:
+        props = page["properties"]
+        if not props.get(WATCH, {}).get("checkbox") or not is_active(page, active_states=FOCUSED_ACTIVE_STATES):
+            return None, False
+        title, _ = metadata(page)
+        if not (title.strip() and page.get("url")):
+            return None, False
+        public_topic = public_search_phrase(plain_text(props.get(PUBLIC_TOPIC, {})).strip())
+        fields = {}
+        remaining = 1800
+        for name, prop in props.items():
+            field = " ".join(name.casefold().split())
+            if prop["type"] != "rich_text" or field not in RESEARCH_FIELDS:
+                continue
+            value = _record_text(plain_text(prop))
+            if value:
+                note = value[:min(600, remaining)]
+                fields[field] = note
+                remaining -= len(note)
+                if not remaining:
+                    break
+        try:
+            body = _record_text(client.pages.retrieve_markdown(page_id=page["id"])["markdown"])
+            missing_notes = False
+        except Exception as exc:
+            logger.warning("Could not read a watched Idea's page notes: %s.", type(exc).__name__)
+            body, missing_notes = "", True
+        if not (body or fields or public_topic):
+            return None, missing_notes
+        context = FocusedIdeaContext(
+            idea=FocusedIdea(title=title.strip(), url=page["url"], page_id=page["id"]),
+            public_topic=public_topic,
+            notes=excerpt(body, 4800),
+            research_fields=fields,
+        )
+        return context, missing_notes
+
     def list_topics(self) -> list[FocusedTopic]:
-        """Read eligible opted-in Ideas in most-recently-edited order."""
+        """Read the historical topic shape for the retained DBOS step."""
         if not self.data_source_id:
             return []
         with Client(auth=self.token) as client:
@@ -62,7 +185,7 @@ class FocusedIdeas:
 
     def _topic(self, client, page: dict) -> FocusedTopic | None:
         props = page["properties"]
-        if not props.get(WATCH, {}).get("checkbox") or not is_active(page):
+        if not props.get(WATCH, {}).get("checkbox") or not is_active(page, active_states=FOCUSED_ACTIVE_STATES):
             return None
         public_topic = plain_text(props.get(PUBLIC_TOPIC, {})).strip()
         # Use only one explicitly supplied phrase; reject URLs and pasted paragraphs.
@@ -71,11 +194,11 @@ class FocusedIdeas:
         ):
             return None
         title, fields = metadata(page)
-        question = field_or_section(fields, "", QUESTION_FIELDS)
+        question = field_or_section(fields, "", FOCUSED_QUESTION_FIELDS)
         if not question:
             body = client.pages.retrieve_markdown(page_id=page["id"])["markdown"]
-            # The dedicated heading and its first paragraph define the editorial question.
-            question = field_or_section({}, body, QUESTION_FIELDS).split("\n\n", 1)[0]
+            section = field_or_section({}, body, FOCUSED_QUESTION_FIELDS)
+            question = _question_from_section(section)
         question = " ".join(question.split())
         if not (title and page.get("url") and 6 <= len(question) <= 600):
             return None

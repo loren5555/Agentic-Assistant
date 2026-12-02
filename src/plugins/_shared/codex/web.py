@@ -17,7 +17,9 @@ import os
 
 from pydantic import BaseModel
 
+from assistant.runtime.invocations import invocation, observation
 from assistant.runtime.records import ExecutionProcess
+from plugins._shared.codex.observe import cli_events, cli_started
 from plugins._shared.codex.process import read_process
 
 
@@ -93,7 +95,8 @@ async def run_web_research[T: BaseModel](
         workspace = Path(directory)
         schema_path = workspace / "schema.json"
         result_path = workspace / "result.json"
-        schema_path.write_text(json.dumps(research_schema(output_type)), encoding="utf-8")
+        schema = research_schema(output_type)
+        schema_path.write_text(json.dumps(schema), encoding="utf-8")
         command = [
             executable, "exec", "--ignore-user-config", "--ignore-rules",
             "--strict-config", "--ephemeral", "--skip-git-repo-check",
@@ -128,31 +131,59 @@ async def run_web_research[T: BaseModel](
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
+        trace = invocation("codex")
+        if trace is not None:
+            with observation():
+                cli_started(trace, prompt=prompt, model=model, schema=schema,
+                            tool_configuration={"web_search": "live" if enable_web_search else "disabled",
+                                                "mcp_servers": list(mcp_servers or {})})
         communication = asyncio.create_task(process.communicate(prompt.encode()))
         try:
-            stdout, stderr = await asyncio.wait_for(
-                asyncio.shield(communication), timeout=timeout_seconds,
-            )
-        except (TimeoutError, asyncio.CancelledError):
-            if process.returncode is None:
-                process.terminate()
             try:
-                await asyncio.wait_for(asyncio.shield(communication), timeout=5)
-            except TimeoutError:
+                stdout, stderr = await asyncio.wait_for(
+                    asyncio.shield(communication), timeout=timeout_seconds,
+                )
+            except (TimeoutError, asyncio.CancelledError):
                 if process.returncode is None:
-                    process.kill()
-                await communication
-            raise
+                    process.terminate()
+                try:
+                    stdout, _ = await asyncio.wait_for(asyncio.shield(communication), timeout=5)
+                except TimeoutError:
+                    if process.returncode is None:
+                        process.kill()
+                    stdout, _ = await communication
+                if trace is not None:
+                    with observation():
+                        cli_events(trace, read_process(stdout.decode(errors="replace"), model=model))
+                raise
 
-        telemetry = read_process(stdout.decode(errors="replace"), model=model)
-        if process.returncode != 0:
-            detail = stderr.decode(errors="replace").strip()
-            if not detail:
-                errors = [event for event in telemetry.events if event.get("type") in {"error", "turn.failed"}]
-                detail = json.dumps(errors[-1], ensure_ascii=False) if errors else "No stderr diagnostic; see recorded CLI events"
-            raise CodexResearchError(f"Codex exited with code {process.returncode}: {detail}", telemetry)
-        try:
-            result = output_type.model_validate_json(result_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as error:
-            raise CodexResearchError(f"Codex result could not be read: {error}", telemetry) from error
+            telemetry = read_process(stdout.decode(errors="replace"), model=model)
+            if trace is not None:
+                with observation():
+                    cli_events(trace, telemetry)
+            if process.returncode != 0:
+                detail = stderr.decode(errors="replace").strip()
+                if not detail:
+                    errors = [event for event in telemetry.events if event.get("type") in {"error", "turn.failed"}]
+                    detail = json.dumps(errors[-1], ensure_ascii=False) if errors else "No stderr diagnostic; see recorded CLI events"
+                raise CodexResearchError(f"Codex exited with code {process.returncode}: {detail}", telemetry)
+            try:
+                raw_result = result_path.read_text(encoding="utf-8")
+                if trace is not None:
+                    with observation():
+                        trace.detail["model_output"] = trace.bounded(raw_result)
+                        trace.detail["coverage"]["model_output"] = "cli_result_file"
+                result = output_type.model_validate_json(raw_result)
+            except (OSError, ValueError) as error:
+                raise CodexResearchError(f"Codex result could not be read: {error}", telemetry) from error
+        except BaseException as error:
+            if trace is not None:
+                with observation():
+                    trace.finish(error=error)
+            raise
+        if trace is not None:
+            with observation():
+                trace.detail["result"] = trace.bounded(result)
+                trace.detail["coverage"]["result"] = "validated_agent_output"
+                trace.finish()
         return result, telemetry

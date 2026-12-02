@@ -79,9 +79,14 @@ sequenceDiagram
         Dispatch->>Focus: Refresh the local focused edition
         Focus->>State: Check for papers already shown today
         opt No papers saved for today
-            Focus->>Ideas: Read up to two opted-in active Ideas with questions
-            Focus->>Sources: Search using only their public topic phrases
-            Focus->>Editor: Assess primary evidence for each open question
+            Focus->>Ideas: Read up to two opted-in active Ideas and their research notes
+            Focus->>Editor: Derive up to three public search groups per Idea
+            Note over Focus,Editor: An optional Public Paper Topic takes priority
+            Focus->>Sources: Search with validated keyword groups via AMiner rec5
+            opt AMiner unconfigured or no useful lead for the Idea
+                Focus->>Sources: Try the same approved groups with arXiv
+            end
+            Focus->>Editor: Match primary evidence to the Idea's research record
             Focus->>State: Save at most three new leads or the empty/source state
         end
         opt Dashboard page configured for today's edition

@@ -18,6 +18,7 @@ from assistant.components.coordination.proposer.protocol import ProposerProtocol
 from assistant.runtime.records import ExecutionProcess
 from assistant.runtime.agent_context import current_instructions, writing_guidance, task_guidance
 from logger import get_logger, trace_call
+from plugins._shared.local.observe import run_agent
 from plugins._shared.local.config import LocalSettings
 from plugins.data.workspace.notion import Workspace
 
@@ -129,8 +130,8 @@ Use the human's language and one-based candidate numbers. Omit weak/redundant/un
         ], "report": report.model_dump(exclude={"process"})}, ensure_ascii=False)
         self.logger.info("kind=agent provider=local Assessing exploration report: title=%r candidates=%d.",
                          context.seed.title, len(report.candidates))
-        async with asyncio.timeout(self.settings.proposer_timeout_seconds), self.assessor:
-            response = await self.assessor.run(prompt, instructions=current_instructions())
+        async with asyncio.timeout(self.settings.proposer_timeout_seconds) as deadline, self.assessor:
+            response = await run_agent(self.assessor, prompt, instructions=current_instructions(), deadline=deadline)
         assessment = response.output
         usage = response.usage
         assessment.process = ExecutionProcess(
@@ -163,9 +164,9 @@ Use the human's language and one-based candidate numbers. Omit weak/redundant/un
 
         # Each draft owns its HTTP resources and retains the actual model exchange.
         try:
-            async with asyncio.timeout(self.settings.proposer_timeout_seconds):
+            async with asyncio.timeout(self.settings.proposer_timeout_seconds) as deadline:
                 async with self.agent:
-                    response = await self.agent.run(prompt, instructions=current_instructions())
+                    response = await run_agent(self.agent, prompt, instructions=current_instructions(), deadline=deadline)
         except asyncio.CancelledError:
             self.logger.warning("kind=agent provider=local action=draft_proposal Agent invocation cancelled: elapsed=%.2fs.", perf_counter() - started_at)
             raise

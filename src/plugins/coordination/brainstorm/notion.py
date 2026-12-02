@@ -6,7 +6,7 @@ directly. Recent metadata provides additional candidates across collections, the
 only selected pages contribute body excerpts to the Codex context.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from contextlib import closing
 from pathlib import Path
 import re
@@ -58,14 +58,14 @@ def field_or_section(fields: dict[str, str], body: str, names: tuple[str, ...]) 
     return ""
 
 
-def is_active(page: dict) -> bool:
+def is_active(page: dict, *, active_states: Set[str] = ACTIVE_STATES) -> bool:
     # An adopted project without a lifecycle column is active until archived.
     if page.get("archived") or page.get("in_trash"):
         return False
     statuses = [prop for name, prop in page["properties"].items()
                 if (prop["type"] == "status" or name.casefold() in {"state", "status", "状态"})
                 and prop["type"] in {"select", "status"}]
-    return all((prop.get(prop["type"]) or {}).get("name", "").casefold() in ACTIVE_STATES
+    return all((prop.get(prop["type"]) or {}).get("name", "").casefold() in active_states
                for prop in statuses)
 
 

@@ -126,13 +126,14 @@ Then open the same URL locally. The panel provides:
 
 - Root executions by default, with an option to include children, plus title/ID search,
   job/status/time filters, pagination and five-second refresh.
-- Saved input, output, errors, steps, parent/child links and queue information in a detail drawer.
+- A research overview with saved actions, results, blockers and links to Notion or individual executions.
+- Saved inputs, evidence, human decisions, feedback, outputs and errors in execution order, with links to business steps, Agent calls and parent/child runs.
 - Online schedule CRUD: daily/weekly/monthly/hourly presets or custom six-field
   cron, time zone, enabled state and next-five preview. Changes persist to the
   selected local YAML and apply without restarting; unchanged schedules retain
   their last-firing history. Deleting a plan leaves execution history intact.
 - A workflow catalog with explicit single-run submission to the existing queue.
-- A clearly labeled Agent call demo, separate from all real DBOS records.
+- Saved Agent invocation summaries and on-demand call details, including recorded model rounds, tools, outputs, timing and usage.
 - Resume for failed/cancelled runs using the existing version-checked recovery path.
 - Cancel for the selected execution only. An in-flight external call may finish;
   children are not cancelled automatically.
@@ -165,7 +166,10 @@ states and are not inferred from DBOS SUCCESS.
 | GET | `/panel/bootstrap` | Browser runtime identity and job labels |
 | GET | `/panel/runs` | Paginated metadata, search and filtered counts |
 | GET | `/panel/runs/{id}` | Saved payloads, steps and references |
-| GET | `/panel/overview` | Recent runs, all-time states and queue summaries |
+| GET | `/panel/runs/{id}/activity` | Saved workflow events, business steps and invocation references |
+| GET | `/panel/calls` | Page of saved Agent invocation summaries |
+| GET | `/panel/calls/{id}` | Recorded detail for one Agent invocation |
+| GET | `/panel/overview` | Research items, recent runs, execution states and queue summaries |
 | POST | `/panel/runs/{id}/cancel` | Cancel this execution only |
 | POST | `/panel/delete-preview` | Inspect `{ids}` and return a confirmation token |
 | POST | `/panel/delete` | Apply `{ids, token}`, rechecking references and state |
@@ -175,8 +179,8 @@ states and are not inferred from DBOS SUCCESS.
 | DELETE | `/panel/schedules/{job}` | Delete using `{revision}`; retain accepted runs |
 | POST | `/panel/schedules/sync` | Reload desired YAML schedules and retry synchronization |
 
-The [maintenance console guide](maintenance-console.md) describes the four views,
-operator actions, configuration behavior and the demo boundary.
+Use the [maintenance console guide](maintenance-console.md) to follow a research
+item into its saved execution and Agent calls.
 
 The panel's metadata adapter uses read-only SQLite queries against the DBOS 3.2
 system-table schema for pagination, counts and reference lookup. Payload inspection,

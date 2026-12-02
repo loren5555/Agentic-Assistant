@@ -13,6 +13,7 @@ from assistant.components.coordination.router.models import RouterDecision, Rout
 from assistant.components.coordination.router.prompt import ROUTER_INSTRUCTIONS, validate_decision
 from assistant.components.coordination.router.protocol import RouterProtocol
 from logger import get_logger, trace_call
+from plugins._shared.local.observe import run_agent
 from assistant.runtime.records import ExecutionProcess
 from plugins._shared.local.config import LocalSettings
 
@@ -71,9 +72,9 @@ class DecisionRouter(RouterProtocol):
 
         # Each invocation owns HTTP resources and has an overall time limit.
         try:
-            async with asyncio.timeout(self.timeout_seconds):
+            async with asyncio.timeout(self.timeout_seconds) as deadline:
                 async with self.agent:
-                    response = await self.agent.run(prompt)
+                    response = await run_agent(self.agent, prompt, deadline=deadline)
         except asyncio.CancelledError:
             self.logger.warning("kind=agent provider=local action=decide Agent invocation cancelled: elapsed=%.2fs.", perf_counter() - started_at)
             raise
