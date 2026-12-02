@@ -387,6 +387,7 @@ Use run process-workbench for newly recorded human decisions, not resume.""",
   Papers: add Reading Summary and Interested; Notero: add Agent In Papers.
   Registered sources: add Agent Version, Agent Feedback, Agent History and Agent Processed.
   SimpRead: add Agent Archived. Research Interests: add Agent Pending.
+  With --project-steward, initialize only the configured Projects and Tasks.
   Existing additions are retained; successful writes are independently read back.
 
 Scope and prerequisites:
@@ -402,6 +403,7 @@ Scope and prerequisites:
 
 Examples:
   python -m assistant setup
+  python -m assistant setup --project-steward
   python -m assistant --config config.local.yaml setup
   python -m assistant setup --recommendation-topic "RL" --recommendation-topic "Control"
 
@@ -409,7 +411,11 @@ Run once on a new workspace or after required schema changes, not before every j
     )
     setup.add_argument("--recommendation-topic", dest="recommendation_topics", action="append", metavar="TOPIC",
                        help="Add a missing direction directly to Notion Recommendation Tags. Repeat for multiple directions.")
+    setup.add_argument("--project-steward", action="store_true",
+                       help="Validate Projects and Tasks, and add only the schema needed by Project Steward.")
     options = parser.parse_args()
     if options.command == "status" and options.result and not options.workflow_id:
         parser.error("status --result requires WORKFLOW_ID")
+    if options.command == "setup" and options.project_steward and options.recommendation_topics:
+        parser.error("setup --project-steward and --recommendation-topic must be run separately")
     return options

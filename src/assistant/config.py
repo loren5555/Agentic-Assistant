@@ -2,6 +2,7 @@
 
 from importlib.resources import files
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 from yaml import safe_load
@@ -13,6 +14,7 @@ class ProviderSettings(BaseModel):
     Attributes:
         processors: Provider owning independent source extraction and writeback.
         organizer: Shared source understanding and information organization.
+        project_steward: Codex project reasoning when the Notion pair is configured.
         reconciler: Deterministic human feedback interpretation.
         router: Provider package exposing the decision service.
         investigator: Provider package exposing read-only question investigation.
@@ -43,6 +45,7 @@ class ProviderSettings(BaseModel):
     recommender: str = "local"
     processors: str = "notion"
     organizer: str = "local"
+    project_steward: Literal["codex"] = "codex"
     memory: str = "local"
     reconciler: str = "local"
     publisher: str = "notion"
@@ -190,6 +193,16 @@ class AssistantConfig(BaseModel):
     providers: ProviderSettings
     provider_options: dict[str, dict[str, object]]
     runtime: RuntimeSettings = RuntimeSettings()
+
+    @model_validator(mode="after")
+    def check_project_steward_destinations(self):
+        notion = self.provider_options.get("notion", {})
+        ids = [notion.get("projects_data_source_id"), notion.get("tasks_data_source_id")]
+        if any(value is not None and not isinstance(value, str) for value in ids):
+            raise ValueError("Project Steward Notion data source IDs must be strings")
+        if sum(bool(value and value.strip()) for value in ids) == 1:
+            raise ValueError("Configure both notion.projects_data_source_id and notion.tasks_data_source_id to enable Project Steward")
+        return self
 
 
 def load_settings(path: str | Path | None = None) -> AssistantConfig:

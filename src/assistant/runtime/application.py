@@ -17,6 +17,7 @@ from assistant.workflows.steps import review_memory as memory_steps
 from assistant.runtime.serialization import ComponentSerializer
 from assistant.runtime.services import Services
 from assistant.workflows.steps import authoring
+from assistant.workflows.steps import project_steward as project_steps
 from assistant.workflows.steps import submit_proposal as proposal_steps, intake_sources as source_steps
 from assistant.workflows.steps import receive_delivery as delivery_steps
 from assistant.workflows.steps import select_action as routing_steps, advance_plan as planning_steps
@@ -106,6 +107,13 @@ class WorkbenchWorkflows(DBOSConfiguredInstance):
     finish_resolution = resolution.finish_resolution
     write_manuscript = authoring.write_manuscript
     publish_manuscript = authoring.publish_manuscript
+    project_steward_route = project_steps.project_steward_route
+    steward_project_event = project_steps.steward_project_event
+    read_project_context = project_steps.read_project_context
+    plan_project_event = project_steps.plan_project_event
+    apply_project_plan = project_steps.apply_project_plan
+    link_project_proposal = project_steps.link_project_proposal
+    apply_project_proposal_link = project_steps.apply_project_proposal_link
     brief_source = proposal_steps.brief_source
     publish_source_brief = proposal_steps.publish_source_brief
     recall_memory = agent_context.recall_memory

@@ -150,6 +150,49 @@ uv run python -m assistant run recommend-papers
 Every command and job has detailed `--help`. `--page PAGE_ID` on either organization
 job reads one source without forcing duplicate publication.
 
+### Project Steward
+
+Project Steward reads current Notion Projects and their Tasks. It links relevant
+material to a project, records evidence-backed changes in research progress, and
+can open a project when the material supports a continuing goal. A Tasks row
+represents a concrete action for the researcher and belongs to one Project.
+When the researcher needs to make a decision, the execution detail shows
+**待研究者决定**.
+
+Grant the Notion integration access to both data sources, then set
+`notion.projects_data_source_id` and `notion.tasks_data_source_id` in the same
+configuration. The Tasks source needs its **Project** relation to the configured
+Projects source. Setup validates the existing project and task fields, then
+adds **Steward Key** for retry-safe writes and **Due Date** to Tasks when
+missing. The steward sets a date when the source gives an explicit deadline in
+`YYYY-MM-DD` format for the task. With serve stopped, initialize those two sources and then start
+serve with the same configuration.
+
+```bash
+uv run python -m assistant setup --project-steward
+uv run python -m assistant serve
+```
+
+Leave both IDs empty to disable Project Steward. The service uses the
+`codex.project_steward_model`, `codex.project_steward_effort`, and
+`codex.project_steward_timeout_seconds` settings for the judgment.
+
+Run `propose-tasks` to exercise the input trigger on a pending Inbox item or an
+elevated TODO. Project Steward sees the Organizer interpretation and original
+material. If it associates that input with a project and Proposer submits a
+Workbench proposal, the project receives a link to the proposal while it awaits
+review. The publication trigger runs after Publisher verifies a durable output
+from intake or accepted Workbench work, including work recovered through
+resolution. It receives both the publication link and its source lineage.
+Routine Research Feed editions stay on their separate publishing path.
+
+Open the workflow in the execution panel to see the project decision, any
+limits on the context read, and saved links. If a project update fails, the
+source remains pending or the accepted Workbench result awaits completion.
+Use `resume WORKFLOW_ID` with the same application version and configuration
+to recover from the failed step. DBOS reuses the confirmed publication and
+any saved project plan.
+
 ### Workbench review cycle
 
 Each managed row represents one proposal version. Read **Status** first. The

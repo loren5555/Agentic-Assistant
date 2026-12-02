@@ -25,6 +25,7 @@ from assistant.runtime.records import digest
 from assistant.runtime.agent_context import use_instructions
 from assistant.components.coordination.resolver import DestinationUnavailable, TargetChanged, VersionConflict, source_is_current
 from assistant.workflows.steps.resolution import PendingWork, draft_current
+from assistant.workflows.steps.project_steward import steward_organized, steward_saved
 from logger import get_logger, trace_call
 
 if TYPE_CHECKING:
@@ -52,6 +53,7 @@ async def submit_proposal(self: WorkbenchWorkflows, key: str, source: SourceMate
     context = self.recall_memory("organizer")
     source = await self.organize_source(source, context["instructions"])
     decision = OrganizedInformation.model_validate_json(source.organization)
+    await steward_organized(self, source)
     propose = decision.worth_proposing or source.effective_task.accepted_plan is not None
     if decision.worth_archiving:
         try:
@@ -122,6 +124,8 @@ async def complete_archives(self, key, source, pending, *, refresh=False):
                         latest.archive, *latest.additional_archives = archives
                     return await draft_current(self, key, latest)
             return await complete_archives(self, key, latest, continuation, refresh=True)
+        await steward_saved(self, source, work, publication, receipt.url,
+                            earlier_publications=[entry.url for entry in archives])
         archives.append(receipt)
     if archives:
         archives.sort(key=lambda entry: entry.destination != "papers")

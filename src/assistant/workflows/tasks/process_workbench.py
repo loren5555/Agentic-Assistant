@@ -33,6 +33,7 @@ from assistant.components.execution.briefer.models import PaperReadingMetadata
 from assistant.runtime.records import digest
 from assistant.runtime.recovery import invoke
 from assistant.workflows.steps.authoring import author
+from assistant.workflows.steps.project_steward import steward_saved
 from assistant.workflows.steps.receive_delivery import process_delivery
 from assistant.workflows.steps.review_memory import queue_feedback
 from assistant.workflows.steps.resolution import PendingWork
@@ -224,6 +225,8 @@ async def review_item(self: WorkbenchWorkflows, key: str, state: dict) -> str:
             except VersionConflict as exc:
                 item.curation = decision
                 return await self.open_resolution(key, source, PendingWork(origin=item, work=artifact), str(exc))
+            await steward_saved(self, source, artifact, receipt.key, receipt.url, item,
+                                earlier_publications=[entry.url for entry in decision.receipts])
             decision.receipts.append(receipt)
         item.curation = decision
         status = "Archived" if decision.artifacts else "Finished"

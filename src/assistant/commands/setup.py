@@ -52,6 +52,13 @@ async def run(application: Application, options: argparse.Namespace) -> None:
         options: Parsed setup command arguments.
     """
     requested = getattr(options, "recommendation_topics", None) or []
+    if getattr(options, "project_steward", False):
+        services = application.services
+        if not services.project_steward_destination:
+            raise ValueError("Set both notion.projects_data_source_id and notion.tasks_data_source_id before Project Steward setup")
+        await asyncio.to_thread(services.project_steward_store.setup_schema)
+        get_logger("commands.setup").info("Project Steward schema is ready in the configured Projects and Tasks.")
+        return
     topics = list(dict.fromkeys(topic.strip() for topic in requested if topic.strip()))
     await asyncio.to_thread(initialize_schema, application.services, topics)
     get_logger("commands.setup").info(

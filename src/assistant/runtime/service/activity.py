@@ -35,6 +35,10 @@ STEPS = {
     "brief_source": ("摘要来源材料", "Source Briefer"),
     "publish_source_brief": ("归档来源摘要", "Information Publisher"),
     "organize_source": ("整理来源材料", "Information Organizer"),
+    "read_project_context": ("读取项目目标与任务", "Project Steward"),
+    "plan_project_event": ("判断材料与项目的关系", "Project Steward"),
+    "apply_project_plan": ("保存项目更新和人工任务", "Project Steward"),
+    "apply_project_proposal_link": ("关联已提交的 Workbench 提案", "Project Steward"),
     "draft": ("起草提案", "Proposer"), "select_action": ("选择执行方式", "Router"),
     "decide": ("选择执行方式", "Router"), "publish_proposal": ("提交提案", "Workbench"),
     "read_review": ("读取人工审批", "Workbench"), "read_source": ("读取任务来源", "来源处理器"),
@@ -63,6 +67,7 @@ STEPS = {
 }
 TRACE_FIELDS = {
     "research_brainstorm": "process", "assess_brainstorm": "process",
+    "plan_project_event": "process",
     "draft": "process", "execute": "process", "decide": "process", "select_action": "routing_process",
     "read": "process", "assess": "process", "discover": "process", "collect": "process",
 }
@@ -77,6 +82,7 @@ FIELDS = {
     "findings": "研究发现", "limitations": "局限", "claim": "线索", "next_step": "建议",
     "evidence_level": "证据范围", "destination": "归档位置", "missing_material": "欠缺材料",
     "qualified": "通过筛选", "category": "栏目", "day": "日期", "job": "任务",
+    "decision_note": "待研究者决定",
 }
 OPAQUE = re.compile(r"^(?:[\w-]+:)?[\da-f-]{32,}$|^gAS[A-Za-z0-9+/=]{16,}$", re.I)
 
@@ -176,7 +182,7 @@ def event_parts(entry):
 
 def call_data(step, obj, role):
     trace = saved_process(step, obj)
-    if not (trace.get("events") or trace.get("usage")):
+    if not (trace.get("events") or trace.get("usage") or (step == "plan_project_event" and trace.get("provider"))):
         return None
     provider = clean(trace.get("provider"))
     model = clean(trace.get("model"))
@@ -235,6 +241,34 @@ def business_step(row):
             lines = describe(json.loads(obj["organization"])) or lines
         except ValueError:
             pass
+    if name == "read_project_context" and row["error"] is None:
+        if value is None:
+            lines.append("来源已变更")
+        elif "projects" in obj:
+            lines.append(f"本次可见项目：{len(obj['projects'])} 项")
+            if obj.get("projects_truncated"):
+                lines.append("项目范围受限，未读取完整项目清单")
+            if any(values(entry).get("text_truncated") or values(entry).get("tasks_truncated") for entry in obj["projects"]):
+                lines.append("部分项目的正文或任务列表受限")
+            if values(obj.get("event")).get("text_truncated"):
+                lines.append("触发材料的正文受限")
+    if name == "plan_project_event":
+        lines = []
+        if obj.get("updates"):
+            lines.append(f"拟关联项目：{len(obj['updates'])} 项")
+        if project := clean(values(obj.get("new_project")).get("title")):
+            lines.append(f"拟新增项目：{project}")
+        if task := clean(values(obj.get("task")).get("title")):
+            lines.append(f"拟新增人工任务：{task}")
+    if name == "apply_project_plan" and row["error"] is None:
+        statuses = {"updated": "已更新", "no_changes": "无须更新",
+                    "source_changed": "来源已变更", "decision_pending": "待研究者决定"}
+        lines = [statuses.get(obj.get("status"), "项目已变更，重新读取")]
+        lines.extend(f"项目：{url}" for entry in obj.get("project_urls", []) if (url := saved_url(entry)))
+        if task_url := saved_url(obj.get("task_url")):
+            lines.append(f"人工任务：{task_url}")
+        if note := clean(obj.get("decision_note")):
+            lines.append(f"待研究者决定：{note}")
     error = describe_error(row["error"], row["serialization"])
     subject = clean(obj.get("title"))
     if name == "read_sources" and isinstance(value, (list, tuple)) and len(value) == 1:
@@ -265,7 +299,7 @@ def item_titles(db, workflow_id):
         if "source" in obj and "item" in obj:
             source = clean(values(obj["source"]).get("title"))
             item = clean(values(obj["item"]).get("title"))
-        elif "kind" in obj and "page_id" in obj:
+        elif ("kind" in obj or "event_id" in obj) and "page_id" in obj:
             source = clean(obj.get("title"))
         elif "human_review" in obj:
             item = clean(obj.get("title"))
@@ -304,10 +338,11 @@ def step_events(name, row, value, title, lines, error, stamp):
         details = [f"{label}：{clean(obj[key])}" for key, label in pairs if clean(obj.get(key))]
         return [event("feedback", "读取人工反馈", details, workflow, number, stamp, saved_url(value))] if details else []
     if name in {"read_sources", "read_source", "read_brainstorm_context", "read_preferences", "read_interests",
-                "read", "prepare_article", "organize_source", "collect", "discover"}:
+                "read", "prepare_article", "organize_source", "read_project_context", "collect", "discover"}:
         kind = "evidence"
     elif name in {"commission_source", "draft", "select_action", "decide", "assess", "assess_brainstorm",
-                  "extract", "request_input", "open_resolution", "resolve_source_change", "compose_task"}:
+                  "extract", "request_input", "open_resolution", "resolve_source_change", "compose_task",
+                  "plan_project_event"}:
         kind = "decision"
     elif name in {"close_item", "acknowledge", "accept_plan", "apply_reconciliation", "apply_resolution",
                   "finish_resolution"}:
@@ -327,7 +362,8 @@ def step_events(name, row, value, title, lines, error, stamp):
 def invocation_module(step, component):
     roles = {"writer": "Writer", "curator": "Curator", "router": "Router", "proposer": "Proposer",
              "investigator": "Investigator", "planner": "Planner", "evidence": "Evidence Reader",
-             "recommender": "Recommender", "experiment": "Codex 实验执行"}
+             "recommender": "Recommender", "experiment": "Codex 实验执行",
+             "project_steward": "Project Steward"}
     role = roles.get((component or "").split(".", 1)[0])
     return role or STEPS.get(step, ("", component or step or "Agent"))[1]
 

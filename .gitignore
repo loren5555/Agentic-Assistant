@@ -35,3 +35,4 @@ build/
 /failure-inspection*.html
 /docs/*blind-comparison*.md
 /docs/superpowers/
+/.aws/

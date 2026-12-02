@@ -21,6 +21,9 @@ class CodexSettings(BaseModel):
         brainstorm_model: Optional exploration model; defaults to the signed-in CLI model.
         brainstorm_effort: Reasoning effort for research synthesis.
         brainstorm_timeout_seconds: Exploration deadline including web search.
+        project_steward_model: Model used to assess an event against current projects.
+        project_steward_effort: Reasoning effort for project maintenance.
+        project_steward_timeout_seconds: Deadline for deciding changes on one event.
         discovery_model: Candidate search model, falling back to investigator_model.
         discovery_effort: Search effort, falling back to investigator_effort.
         discovery_timeout_seconds: Search deadline including web tool use.
@@ -65,6 +68,10 @@ class CodexSettings(BaseModel):
     brainstorm_model: str | None = None
     brainstorm_effort: str = "high"
     brainstorm_timeout_seconds: float = Field(default=600, gt=0)
+
+    project_steward_model: str | None = None
+    project_steward_effort: str | None = "medium"
+    project_steward_timeout_seconds: float = Field(default=300, gt=0)
 
     discovery_model: str | None = None
     discovery_effort: str | None = None

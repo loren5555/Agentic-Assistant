@@ -43,6 +43,8 @@ PHASE_LABELS = {
     "submit_proposal": "提交提案",
     "review_item": "处理提案",
     "receive_delivery": "接收外部交付成果",
+    "steward_project_event": "维护研究项目",
+    "link_project_proposal": "关联项目提案",
     "intake_sources": "整理输入来源",
     "scheduled_job": "定时触发",
     "recover_requested_workflow": "恢复执行",

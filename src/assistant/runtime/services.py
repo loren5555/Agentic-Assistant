@@ -4,6 +4,7 @@ from functools import cached_property
 from pathlib import Path
 
 from assistant.config import AssistantConfig
+from assistant.runtime.records import digest
 from plugins import get_plugin
 
 from assistant.components.coordination.brainstorm.protocol import BrainstormProtocol, ResearchLibraryProtocol
@@ -11,6 +12,7 @@ from assistant.components.coordination.curator.protocol import CuratorProtocol
 from assistant.components.coordination.memory_reviewer.protocol import MemoryReviewerProtocol
 from assistant.components.coordination.organizer.protocol import OrganizerProtocol
 from assistant.components.coordination.proposer.protocol import ProposerProtocol
+from assistant.components.coordination.project_steward.protocol import ProjectStewardProtocol
 from assistant.components.coordination.resolver import ResolverProtocol
 from assistant.components.coordination.reconciler.protocol import ReconcilerProtocol
 from assistant.components.coordination.router.protocol import RouterProtocol
@@ -112,6 +114,28 @@ class Services:
         if self.index and name == "notion":
             publisher.papers.record_maintenance = self.index.record_maintenance
         return publisher
+
+    @cached_property
+    def project_steward_destination(self) -> str | None:
+        """Identify the pair of configured databases across a DBOS recovery."""
+        options = self.config.provider_options.get("notion", {})
+        projects = (options.get("projects_data_source_id") or "").strip().lower().replace("-", "")
+        tasks = (options.get("tasks_data_source_id") or "").strip().lower().replace("-", "")
+        return digest(f"{projects}:{tasks}") if projects and tasks else None
+
+    @cached_property
+    def project_steward_store(self):
+        """Open the Project Steward store only when an eligible job requests it."""
+        from plugins.data.project_steward.notion import NotionProjectSteward
+
+        return NotionProjectSteward(self.config.provider_options["notion"])
+
+    @cached_property
+    def project_steward(self) -> ProjectStewardProtocol:
+        """Bind the tool-free reasoning provider for Project Steward."""
+        name = self.config.providers.project_steward
+        plugin = get_plugin("coordination.project_steward", name)
+        return plugin.ProjectSteward(self.config.provider_options.get(name, {}))
 
     @cached_property
     def feed(self) -> ResearchFeedProtocol:

@@ -12,6 +12,7 @@ is used when local and Codex providers implement the same responsibility.
 | Review exploration candidates | [assess-exploration](assess-exploration.md) | Proposer Assessor |
 | Select a capability | [route-task](route-task.md) | Router, local / Codex |
 | Explore research connections | [explore-research](explore-research.md) | BrainStorm |
+| Maintain ongoing projects | [maintain-projects](maintain-projects.md) | Project Steward |
 | Investigate a public question | [investigate-question](investigate-question.md) | Investigator, local / Codex |
 | Commission literature research | [investigate-literature](investigate-literature.md) | AMiner Investigator |
 | Prepare a reviewable plan | [plan-task](plan-task.md) | Planner, local / Codex |
@@ -99,3 +100,4 @@ does not bypass this gate. Newest-item categories retain their date requirements
 | P33 | [tag-directions](tag-directions.md) |
 | P34 | [plan-focused-search](plan-focused-search.md) |
 | P35 | [assess-focused-paper](assess-focused-paper.md) |
+| P36 | [maintain-projects](maintain-projects.md) |

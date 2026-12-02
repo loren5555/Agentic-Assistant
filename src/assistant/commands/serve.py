@@ -45,6 +45,7 @@ import argparse
 from dbos import DBOS
 
 from assistant.workflows.steps.review_memory import MEMORY_QUEUE
+from assistant.workflows.steps.project_steward import PROJECT_STEWARD_QUEUE
 from assistant.runtime.service.server import serve_http
 from assistant.runtime.service.submissions import (
     JOB_QUEUE,
@@ -69,6 +70,7 @@ async def run(application: Application, options: argparse.Namespace) -> None:
     await DBOS.register_queue_async(JOB_QUEUE, worker_concurrency=1)
     await DBOS.register_queue_async(TRIGGER_QUEUE, worker_concurrency=1)
     await DBOS.register_queue_async(RECOVERY_QUEUE, worker_concurrency=1)
+    await DBOS.register_queue_async(PROJECT_STEWARD_QUEUE, worker_concurrency=1)
     from assistant.runtime.service.scheduling import ScheduleManager
 
     application.schedule_manager = ScheduleManager(application.settings)

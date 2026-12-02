@@ -5,6 +5,7 @@ providers:
   organizer: local  # Shared interpretation of source material and human intent.
   reconciler: local  # Compose the current task from human feedback and completed work.
   publisher: notion  # Publishes human-accepted typed outcomes.
+  project_steward: codex  # Runs only when both Projects and Tasks data source IDs are set.
   direction_proposer: local  # Develops research directions as approved work.
   planner: codex  # Researches prerequisites and returns a plan for review.
   router: local  # Selects the action displayed before proposal approval.
@@ -118,6 +119,9 @@ codex:
   brainstorm_model: gpt-6.2-astra
   brainstorm_effort: high
   brainstorm_timeout_seconds: 600
+  project_steward_model: gpt-6.1-sol
+  project_steward_effort: medium
+  project_steward_timeout_seconds: 300
   experiment_model: gpt-6.2-astra
   experiment_effort: high
   experiment_timeout_seconds: 3600
@@ -139,6 +143,8 @@ notion:
   token: <<notion-token>>
   inbox_data_source_id: <<notion-inbox-data-source-id>>
   todo_data_source_id: <<notion-todo-data-source-id>>
+  projects_data_source_id: ""  # Optional Projects database, used with tasks_data_source_id.
+  tasks_data_source_id: ""  # Optional Tasks database, related to Projects.
   workbench_data_source_id: <<notion-workbench-data-source-id>>
   knowledge_data_source_id: <<notion-knowledge-data-source-id>>
   sparks_data_source_id: ""  # Setup locates or creates Sparks under Assistant.

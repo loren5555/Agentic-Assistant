@@ -14,6 +14,7 @@ from assistant.components.data.sources.models import SourceMaterial, SourceArchi
 from assistant.components.data.workbench.models import WorkbenchItem
 from assistant.components.execution.task_worker.models import TaskResult
 from assistant.runtime.records import digest
+from assistant.workflows.steps.project_steward import link_stewarded_proposal, steward_saved
 from logger import get_logger
 
 logger = get_logger("workflows.resolution")
@@ -100,6 +101,7 @@ async def draft_current(self, key, source):
         item = self.publish_proposal(source, proposal)
     except VersionConflict as exc:
         return await self.open_resolution(key, source, PendingWork(archives=list(filter(None, [source.archive, *source.additional_archives]))), str(exc))
+    await link_stewarded_proposal(self, source, item)
     await self.save_checkpoint(key, source, item)
     self.acknowledge(source)
     return item.url
@@ -177,6 +179,8 @@ async def resume_reviewed_work(self, key, source, pending):
                 work = await self.write_manuscript(source, assignment, live, False)
                 publication = f"{live.page_id}:{live.proposal.version}:{live.publication_key}:{position}:{work.kind}"
                 receipt = self.publish_artifact(source, live, work, digest(publication))
+                await steward_saved(self, source, work, receipt.key, receipt.url, live,
+                                    earlier_publications=[entry.url for entry in decision.receipts])
                 decision.artifacts[position] = work
                 decision.receipts.append(receipt)
             live.curation = decision

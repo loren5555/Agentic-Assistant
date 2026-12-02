@@ -3,6 +3,7 @@
 from dbos import DBOS, WorkflowStatus
 from dbos import SetWorkflowID
 
+from assistant.components.coordination.project_steward.models import ProjectContextChanged
 from logger import get_logger
 
 
@@ -56,6 +57,13 @@ async def recover(workflow_id: str):
         steps = await DBOS.list_workflow_steps_async(workflow_id)
         failed = next((step for step in steps if step["error"] is not None), None)
         start_step = failed["function_id"] if failed else max((step["function_id"] for step in steps), default=0) + 1
+        if (failed and failed["function_name"] == "ProposalWorkflows.apply_project_plan"
+                and isinstance(failed["error"], ProjectContextChanged)):
+            # Preflight proved this attempt made no effects. Re-read its context
+            # on manual recovery instead of applying the stale plan again.
+            start_step = max((step["function_id"] for step in steps
+                              if step["function_id"] < start_step
+                              and step["function_name"] == "ProposalWorkflows.read_project_context"), default=start_step)
         if failed and failed["child_workflow_id"]:
             logger.warning(
                 'kind=checkpoint Recovering failed child before parent.',
@@ -82,13 +90,14 @@ async def recover(workflow_id: str):
 logger = get_logger("runtime.recovery")
 
 
-async def invoke(workflow_id: str, function, *args):
+async def invoke(workflow_id: str, function, *args, queue_name: str | None = None):
     """Reuse an operation identity and resume its incomplete steps on retry.
 
     Args:
         workflow_id: Deterministic operation identity.
         function: Registered workflow method.
         args: Serializable business inputs.
+        queue_name: Optional queue for new executions.
 
     Returns:
         Completed workflow output.
@@ -118,7 +127,10 @@ async def invoke(workflow_id: str, function, *args):
         handle = await DBOS.retrieve_workflow_async(workflow_id, existing_workflow=False)
     else:
         with SetWorkflowID(workflow_id):
-            handle = await DBOS.start_workflow_async(function, *args)
+            if queue_name:
+                handle = await DBOS.enqueue_workflow_async(queue_name, function, *args)
+            else:
+                handle = await DBOS.start_workflow_async(function, *args)
     output = await handle.get_result()
     logger.debug(
         'kind=checkpoint Durable operation completed.',
