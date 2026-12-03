@@ -81,8 +81,8 @@ class WorkIndex:
         with closing(sqlite3.connect(self.path)) as db:
             return self._focused_seen(db, keys)
 
-    def save_focused_edition(self, edition: FocusedEdition) -> None:
-        """Atomically publish at most one nonempty edition and reserve its paper identities."""
+    def save_focused_edition(self, edition: FocusedEdition) -> FocusedEdition | None:
+        """Store the edition and return the committed lineup when this call writes it."""
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             previous = db.execute("SELECT edition FROM focused_editions WHERE day=?", (edition.day,)).fetchone()
@@ -102,6 +102,7 @@ class WorkIndex:
             saved = edition.model_copy(update={"papers": delivered})
             db.execute("INSERT INTO focused_editions VALUES (?, ?) "
                        "ON CONFLICT(day) DO UPDATE SET edition=excluded.edition", (saved.day, saved.model_dump_json()))
+        return saved
 
     def remember_feedback(self, event) -> list[dict]:
         """Keep submitted observations so a later comment can corroborate earlier tasks."""

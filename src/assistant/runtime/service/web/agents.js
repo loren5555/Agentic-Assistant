@@ -1,7 +1,7 @@
 // Read individual provider invocations only when their detail sheet is opened.
 import {$, api, el, button, date, duration, notice} from './ui.js';
 import {recordList, showRecord, fields, lines} from './records.js';
-import {openDetail} from './executions.js';
+import {openStep} from './executions.js';
 
 const statuses = {
   running: '最后记录为运行中',
@@ -218,7 +218,7 @@ export async function showCall(step, workflow, task) {
   const body = el('div', undefined, 'invocation-record');
   const actions = workflow ? [button('查看所属步骤', async () => {
     $('record-dialog').close();
-    await openDetail(workflow, step.number ?? call.number, task);
+    await openStep(workflow, step.number ?? call.number, task);
   })] : [];
   showRecord(call.module || step.module || 'Agent', 'Agent 调用', body, actions);
   if (!call.id) {

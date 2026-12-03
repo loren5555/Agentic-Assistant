@@ -103,11 +103,18 @@ function stepId(workflow, number) {
 
 function revealStep(workflow, number) {
   const node = $(stepId(workflow, number));
-  if (node) {
-    node.open = true;
-    node.querySelector('summary').focus({preventScroll: true});
-    node.scrollIntoView({block: 'nearest'});
+  if (!node || !$('drawer').open) return false;
+  for (let branch = node; branch; branch = branch.parentElement.closest('.activity-step, .activity-workflow')) {
+    branch.open = true;
   }
+  const summary = node.firstElementChild;
+  summary.focus({preventScroll: true});
+  summary.scrollIntoView({block: 'nearest'});
+  return true;
+}
+
+export async function openStep(workflow, number, subject) {
+  if (!revealStep(workflow, number)) await openDetail(workflow, number, subject);
 }
 
 const eventLabels = {
@@ -152,17 +159,39 @@ function timeline(events, stepIds) {
   return section;
 }
 
+function workReport(report) {
+  const section = el('section', undefined, 'step-report');
+  section.append(el('h3', '工作报告'));
+  if (report.summary) section.append(el('p', report.summary, 'step-report-summary'));
+  for (const group of report.sections) {
+    const list = el('ul');
+    for (const entry of group.items) {
+      const row = el('li');
+      row.append(externalLink(entry.text, entry.url) || el('span', entry.text));
+      if (entry.detail) row.append(el('p', entry.detail, 'step-report-detail'));
+      list.append(row);
+    }
+    section.append(el('h4', group.title), list);
+  }
+  return section;
+}
+
 function renderStep(step, subject) {
   const node = el('details', undefined, 'activity-step');
   node.id = stepId(step.workflow, step.number);
   const heading = el('summary', step.subject ? `${step.action} · ${step.subject}` : step.action);
   if (step.module) heading.append(el('span', step.module, 'quiet-tag'));
+  if (step.report?.preview) heading.append(el('span', step.report.preview, 'step-preview'));
   node.append(heading);
+  node.append(step.report ? workReport(step.report) : lines('工作报告', step.error?.length ? step.error : step.result));
   const checkpoint = {saved: '已保存检查点', error: '检查点记录了错误', reused: '已复用检查点'}[step.checkpoint];
-  if (step.time || checkpoint) {
-    node.append(el('p', [step.time && date(step.time), checkpoint].filter(Boolean).join(' · '), 'hint'));
-  }
   const calls = step.calls?.length ? step.calls : (step.call ? [step.call] : []);
+  const technical = el('details', undefined, 'step-technical');
+  technical.id = `${node.id}-technical`;
+  technical.append(el('summary', calls.length ? `技术记录 · ${calls.length} 次 Agent 调用` : '技术记录'));
+  if (step.time || checkpoint) {
+    technical.append(el('p', [step.time && date(step.time), checkpoint].filter(Boolean).join(' · '), 'hint'));
+  }
   if (calls.length) {
     const list = el('ul', undefined, 'step-call-list');
     for (const call of calls) {
@@ -175,12 +204,32 @@ function renderStep(step, subject) {
       item.append(open);
       list.append(item);
     }
-    node.append(el('h3', 'Agent 调用'), list);
+    technical.append(el('h3', 'Agent 调用'), list);
   }
-  node.append(lines('步骤输入', step.input));
-  if (step.error?.length) node.append(lines('步骤错误', step.error));
-  node.append(lines('步骤结果', step.result));
+  if (step.input?.length) technical.append(lines('保存的步骤输入', step.input));
+  if (step.error?.length) technical.append(lines('保存的步骤错误', step.error));
+  if (step.result?.length) technical.append(lines('保存的步骤输出', step.result));
+  if (technical.children.length > 1) node.append(technical);
   return node;
+}
+
+function renderStepTree(branch, steps) {
+  const tree = el('ul', undefined, 'activity-tree');
+  for (const entry of branch) {
+    let node;
+    if (entry.number != null) {
+      node = steps.get(stepId(entry.workflow, entry.number));
+    } else {
+      node = el('details', undefined, 'activity-workflow');
+      node.id = `activity-workflow-${entry.workflow}`;
+      node.append(el('summary', entry.title));
+    }
+    if (entry.children?.length) node.append(renderStepTree(entry.children, steps));
+    const row = el('li');
+    row.append(node);
+    tree.append(row);
+  }
+  return tree;
 }
 
 async function refreshDetail() {
@@ -233,26 +282,33 @@ async function refreshDetail() {
     if (!rootKinds.has('input')) content.append(lines('任务输入', data.input));
     if (data.error?.length && !rootKinds.has('error')) content.append(lines('错误信息', data.error));
     if (!rootKinds.has('result')) content.append(lines('执行结果', data.result));
-    const steps = (data.steps || []).map(step => renderStep(step, subject));
+    const steps = new Map((data.steps || []).map(step => {
+      const node = renderStep(step, subject);
+      return [node.id, node];
+    }));
     const stepsTitle = el('h3', '业务步骤');
     stepsTitle.tabIndex = -1;
-    if (events.length && steps.length) {
+    if (events.length && steps.size) {
       content.append(button('跳转到业务步骤 ↓', () => {
         stepsTitle.focus({preventScroll: true});
         stepsTitle.scrollIntoView({block: 'start'});
       }, 'link-button'));
     }
-    if (events.length) content.append(timeline(events, new Set(steps.map(node => node.id))));
-    if (steps.length) content.append(stepsTitle, ...steps);
+    if (events.length) content.append(timeline(events, steps));
+    if (steps.size) content.append(stepsTitle, renderStepTree(data.step_tree || data.steps, steps));
     else content.append(el('p', '业务步骤未记录。', 'hint'));
     if (data.more_steps) content.append(el('p', '此处显示部分记录。打开下级任务可查看其保存的步骤。', 'hint'));
     if (data.children.length) content.append(links('下级任务', data.children));
     if (data.parents.length) content.append(links('所属任务', data.parents));
-    const activeStep = document.activeElement?.closest('.activity-step');
-    const previous = new Set([...$('detail-content').querySelectorAll('.activity-step[open]')].map(node => node.id));
-    for (const node of steps) node.open = previous.has(node.id);
+    const disclosures = '.activity-step, .activity-workflow, .step-technical';
+    const active = document.activeElement?.closest(disclosures);
+    const previous = new Map([...$('detail-content').querySelectorAll(disclosures)]
+      .map(node => [node.id, node.open]));
+    for (const node of content.querySelectorAll(disclosures)) {
+      node.open = previous.get(node.id) ?? node.classList.contains('activity-workflow');
+    }
     $('detail-content').replaceChildren(content);
-    if (activeStep && !$('record-dialog').open) $(activeStep.id)?.querySelector('summary').focus();
+    if (active && !$('record-dialog').open) $(active.id)?.firstElementChild.focus({preventScroll: true});
   } catch (error) {
     if (state.detail === id) $('detail-content').replaceChildren(el('p', '无法加载业务记录。请确认服务已运行新版后端。', 'hint'));
   }

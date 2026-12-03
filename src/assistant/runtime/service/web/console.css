@@ -1128,6 +1128,26 @@ h1 {
 .activity-step summary { cursor: pointer; font-weight: 600; }
 .activity-step .quiet-tag { margin-left: 10px; }
 .activity-step p, .activity-section p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+.activity-tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.activity-tree .activity-tree {
+  margin: 8px 0 0;
+  padding-inline-start: clamp(4px, 1.1vw, 14px);
+  border-inline-start: 1px solid var(--line);
+}
+.activity-workflow {
+  margin: 8px 0;
+  padding: 10px 0;
+}
+.activity-workflow > summary {
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 600;
+}
+.activity-tree summary { overflow-wrap: anywhere; }
 .activity-section { margin-bottom: 20px; }
 .activity-section a { display: block; color: var(--accent); }
 
@@ -1338,6 +1358,61 @@ main {font-variant-numeric:tabular-nums}
 .step-call-list {
   margin: 0;
   padding-inline-start: 16px;
+}
+
+.step-report {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.step-report h3, .step-report h4 {
+  margin: 12px 0 4px;
+}
+
+.step-report h4 {
+  font-size: 13px;
+}
+
+.step-report ul {
+  margin: 0 0 8px;
+  padding-inline-start: 20px;
+}
+
+.step-report li {
+  margin: 4px 0;
+  line-height: 1.55;
+}
+
+.step-report-summary, .step-report .step-report-detail {
+  margin: 4px 0;
+}
+
+.step-report-detail {
+  color: var(--muted);
+}
+
+.step-preview {
+  display: block;
+  margin: 4px 0 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.activity-step[open] > summary .step-preview {
+  display: none;
+}
+
+.step-technical {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.step-technical > summary {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .record-dialog:has(.invocation-record) {

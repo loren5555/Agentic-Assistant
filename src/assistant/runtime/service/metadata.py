@@ -40,6 +40,7 @@ PHASE_LABELS = {
     "daily_newspaper": "生成研究日报",
     "collect_research": "收集研究候选",
     "recommendations": "筛选研究推荐",
+    "focused_papers": "生成 Idea 论文简报",
     "submit_proposal": "提交提案",
     "review_item": "处理提案",
     "receive_delivery": "接收外部交付成果",

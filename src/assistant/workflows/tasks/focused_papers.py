@@ -14,7 +14,7 @@ from assistant.components.recommendations.collector.models import SearchDirectio
 from assistant.components.recommendations.discovery.identity import candidate_identity
 from assistant.components.recommendations.discovery.source_policy import is_openreview, primary_candidate
 from assistant.components.recommendations.focused import (
-    FocusedEdition, FocusedIdeaContext, FocusedPaper, MAX_FOCUSED_PAPERS,
+    FocusedEdition, FocusedIdea, FocusedIdeaContext, FocusedPaper, MAX_FOCUSED_PAPERS,
 )
 from assistant.components.recommendations.focused_queries import focused_queries, public_search_group, query_key
 from logger import get_logger, trace_call
@@ -24,6 +24,7 @@ from plugins.recommendations.sources.aminer import recommend
 CANDIDATES_PER_QUERY = 4
 READS_PER_IDEA_PER_SOURCE = 4
 logger = get_logger("workflows.tasks.focused_papers")
+FOCUSED_SOURCES = ("aminer", "arxiv")
 
 
 def _is_today(day: str) -> bool:
@@ -115,12 +116,12 @@ async def sync_focused_research_feed(self) -> None:
 
 
 @DBOS.step(name="ResearchWorkflows.should_refresh_focused_papers")
-def should_refresh_focused_papers(self, day: str) -> bool:
+def should_refresh_focused_papers(self, day: str) -> tuple[bool, str | None]:
     # Recovered schedule triggers may belong to a day before the current watches.
     if not _is_today(day):
-        return False
+        return False, "past_day"
     edition = self.index.focused_edition(day)
-    return not (edition and edition.papers)
+    return (False, "retained") if edition and edition.papers else (True, None)
 
 
 @DBOS.step(name="ResearchWorkflows.read_focused_topics")
@@ -136,52 +137,61 @@ def read_focused_ideas(self, day: str) -> tuple[list[FocusedIdeaContext], bool]:
 @DBOS.step(name="ResearchWorkflows.plan_focused_queries")
 @trace_call("step", "plan_focused_queries")
 async def plan_focused_queries(self, day: str, context: FocusedIdeaContext):
+    observation = {"idea": context.idea}
     if not _is_today(day):
-        return [], False
+        return [], False, {**observation, "reason": "past_day"}
     try:
         plan = await self.services.recommender.plan_focused_search(context)
         groups = plan.groups
     except Exception as error:
         logger.warning("Could not plan focused search: %s.", type(error).__name__)
+        observation["error_type"] = type(error).__name__
         groups = []
     queries = focused_queries(context, groups)
-    return queries, len(queries) < 2
+    return queries, len(queries) < 2, observation
 
 
 @DBOS.step(name="ResearchWorkflows.search_focused_topic")
 @trace_call("step", "search_focused_topic")
 async def search_focused_topic(self, public_topic: str, day: str, source: str):
     """Keep the historical single-topic checkpoint."""
-    return await _search_focused(self, public_topic, day, source)
+    return (await _search_focused(self, public_topic, day, source))[:2]
 
 
 @DBOS.step(name="ResearchWorkflows.search_focused_group")
 @trace_call("step", "search_focused_group")
-async def search_focused_group(self, group: tuple[str, ...], day: str, source: str):
+async def search_focused_group(self, group: tuple[str, ...], day: str, source: str,
+                               ideas: tuple[FocusedIdea, ...] = ()):
     """Send only the validated public terms to the selected source."""
     if not group or public_search_group(group) != group:
-        return [], "planning"
-    return await _search_focused(self, " ".join(group), day, source, topics=group)
+        return [], "planning", {"source": source, "ideas": ideas, "status": "skipped", "reason": "invalid_query"}
+    candidates, failure, observation = await _search_focused(self, " ".join(group), day, source, topics=group)
+    return candidates, failure, {"source": source, "ideas": ideas, **observation}
 
 
 async def _search_focused(self, public_topic, day, source, *, topics=None):
     if not _is_today(day):
-        return [], None
+        return [], None, {"status": "skipped", "reason": "past_day", "terms": topics}
     direction = SearchDirection(query=public_topic, breadth="Core", age="year")
+    terms = topics or (public_topic,)
     try:
         if source == "aminer":
             api_key = self.services.aminer_api_key
-            return (await recommend(direction, CANDIDATES_PER_QUERY, api_key=api_key, topics=topics)
-                    if api_key else []), None
-        terms = topics if topics and len(topics) > 1 else public_topic.split()
-        arxiv_direction = direction.model_copy(update={"query": shlex.join(terms)})
-        papers, _ = await self.services.focused_arxiv.search(
-            arxiv_direction, day, CANDIDATES_PER_QUERY, since="1991-01-01", log_query=topics is None,
-        )
-        return papers, None
+            if not api_key:
+                return [], None, {"status": "skipped", "reason": "unconfigured", "terms": terms}
+            papers = await recommend(direction, CANDIDATES_PER_QUERY, api_key=api_key, topics=topics)
+        else:
+            terms = topics if topics and len(topics) > 1 else tuple(public_topic.split())
+            arxiv_direction = direction.model_copy(update={"query": shlex.join(terms)})
+            arxiv = self.services.focused_arxiv
+            terms = arxiv.query_terms(arxiv_direction.query)
+            papers, _ = await arxiv.search(
+                arxiv_direction, day, CANDIDATES_PER_QUERY, since="1991-01-01", log_query=topics is None,
+            )
+        return papers, None, {"status": "completed", "terms": terms}
     except Exception as exc:
         logger.warning("Focused search unavailable: source=%s error=%s.", source, type(exc).__name__)
-        return [], source
+        return [], source, {"status": "failed", "terms": terms, "error_type": type(exc).__name__}
 
 
 @DBOS.step(name="ResearchWorkflows.focused_paper_seen")
@@ -211,16 +221,20 @@ async def assess_focused_idea_paper(self, day: str, context: FocusedIdeaContext,
 
 
 @DBOS.step(name="ResearchWorkflows.save_focused_papers")
-def save_focused_papers(self, edition: FocusedEdition) -> None:
+def save_focused_papers(self, edition: FocusedEdition, skips=()):
     if _is_today(edition.day):
-        self.index.save_focused_edition(edition)
+        saved = self.index.save_focused_edition(edition)
+        return {"edition": saved, "skips": skips, "status": "saved" if saved is not None else "retained"}
+    return {"edition": None, "skips": skips, "status": "past_day"}
 
 
 @DBOS.workflow(name="ResearchWorkflows.focused_papers")
 @trace_call("workflow", "focused_papers")
 async def focused_papers(self, day: str) -> None:
     """Check current watches on each dispatch until a nonempty edition is saved."""
-    if not self.should_refresh_focused_papers(day):
+    refresh = self.should_refresh_focused_papers(day)
+    # Older runs stored a boolean here and a two-field planning/search result.
+    if not (refresh[0] if isinstance(refresh, (tuple, list)) else refresh):
         return
     try:
         ideas, incomplete_ideas = self.read_focused_ideas(day)
@@ -235,18 +249,26 @@ async def focused_papers(self, day: str) -> None:
         ))
         return
 
-    plans, failures, papers, seen, served = [], [], [], set(), set()
+    plans, failures, papers, seen, served, skips = [], [], [], set(), set(), []
     if incomplete_ideas:
         failures.append("ideas")
     for context in ideas:
-        groups, incomplete = await self.plan_focused_queries(day, context)
+        groups, incomplete = (await self.plan_focused_queries(day, context))[:2]
         if incomplete:
             failures.append("planning")
         if groups:
             plans.append((context, groups))
+        else:
+            skips.extend({"idea": context.idea, "source": source, "reason": "no_queries"}
+                         for source in FOCUSED_SOURCES)
 
-    for source in ("aminer", "arxiv"):
+    for source in FOCUSED_SOURCES:
         uncovered = [(context, groups) for context, groups in plans if context.idea.url not in served]
+        skips.extend({"idea": context.idea, "source": source, "reason": "covered"}
+                     for context, _ in plans if context.idea.url in served)
+        if len(papers) == MAX_FOCUSED_PAPERS:
+            skips.extend({"idea": context.idea, "source": source, "reason": "limit"}
+                         for context, _ in uncovered)
         if not uncovered or len(papers) == MAX_FOCUSED_PAPERS:
             break
         batches = await _search_ideas(self, day, source, uncovered, failures)
@@ -269,17 +291,22 @@ async def focused_papers(self, day: str) -> None:
     status = "ready" if papers else "unavailable" if failures else "no_matches"
     self.save_focused_papers(FocusedEdition(day=day, status=status, papers=papers,
                                            ideas=[context.idea for context in ideas],
-                                           failures=list(dict.fromkeys(failures))))
+                                           failures=list(dict.fromkeys(failures))), skips)
 
 
 async def _search_ideas(self, day, source, plans, failures):
+    ideas_by_query = {}
+    for context, groups in plans:
+        for group in groups:
+            ideas_by_query.setdefault(query_key(group), []).append(context.idea)
     cached, batches = {}, []
     for _, groups in plans:
         per_group = []
         for group in groups:
             key = query_key(group)
             if key not in cached:
-                candidates, failure = await self.search_focused_group(group, day, source)
+                outcome = await self.search_focused_group(group, day, source, tuple(ideas_by_query[key]))
+                candidates, failure = outcome[:2]
                 cached[key] = candidates
                 if failure:
                     failures.append(failure)

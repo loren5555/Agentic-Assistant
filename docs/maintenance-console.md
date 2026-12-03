@@ -25,7 +25,7 @@ or additional server. For another computer, use the SSH forwarding instructions 
 ## Follow a research item through an execution
 
 1. In **运行概览 → 研究事项**, look for the named item and its recorded reason under **待我处理**, **成果可查看** or **异常与阻塞**. The displayed date comes from saved records. Open Notion to check the latest state, approve work, leave feedback or accept a result.
-2. Choose **查看执行** where available. The drawer shows the subject, saved events in execution order and links to business steps. Expand a step such as Writer to open one of its recorded **Agent 调用** entries.
+2. Choose **查看执行** where available. The drawer shows the subject, saved events in execution order and links to business steps. The step tree groups checkpoints by their recorded workflow and places child workflows under their invocation when it is visible. Expand a branch or choose **查看这一步** from an event to reach the step and read its **工作报告**. Open **技术记录** for saved step details and **Agent 调用** entries where available.
 3. Choose **调用输入**, a numbered round or **调用结果**. Open a tool entry to read its captured arguments and result. The tool definitions show what was offered. **实际工具调用** shows actions recorded during that round. Use **查看所属步骤** to return to the execution. Within the round list, use the arrow keys, Home or End to select a record.
 
 Expand **调用时间、来源与用量** for the invocation's duration, recording source and token use.
@@ -39,6 +39,13 @@ The console's **你可能关心** reads the last saved focused edition. It shows
 date, marks earlier editions **往期**, and identifies source failures. Open a paper
 or its Idea from the card, or copy the paper link to your capture workflow.
 [Set up the Notion Dashboard and Idea watches](../README.md#follow-an-idea-for-focused-paper-leads).
+
+In an execution of daily recommendations, **确定本次检索重点** shows the recorded interests,
+coverage gaps and search directions. The Idea planning and search steps show the Idea titles,
+public keywords, and which sources found candidates, returned empty results, failed, or were
+skipped. **保存 Idea 论文简报** shows the papers that made it into the saved edition and why
+any remaining source searches were skipped. Older executions show the details available in
+their saved checkpoints, with gaps marked as unrecorded.
 
 ## Arrange daily jobs
 

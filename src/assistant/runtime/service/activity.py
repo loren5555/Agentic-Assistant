@@ -4,15 +4,17 @@ Only deserialize values read from the local DBOS database. The business report
 uses selected domain fields. Historical telemetry is attributed to the step
 that produced it, never to later snapshots that copied the result.
 """
+from collections import defaultdict
 from contextlib import closing
 import json
 import re
 from threading import Lock
 
-from assistant.runtime.invocations import BoundedPayload, redact_text, safe_payload
+from assistant.runtime.invocations import BoundedPayload, safe_payload
 from assistant.runtime.serialization import ComponentSerializer
 from .metadata import JOB_LABELS, label
 from .presentation import error_message
+from .step_reports import build_report, clean, saved_url, values
 from .trace_store import SUMMARY_FIELDS, attach_invocations, recorded_summary
 
 # Only operations with a user-visible purpose enter the activity timeline.
@@ -64,6 +66,8 @@ STEPS = {
     "read_focused_topics": ("读取正在跟踪的问题", "Notion Ideas"),
     "search_focused_topic": ("检索问题的相关论文", "AMiner / arXiv"),
     "assess_focused_paper": ("判断论文对问题的帮助", "Recommender"),
+    "should_refresh_focused_papers": ("检查今日 Idea 论文简报", "Idea 论文简报"),
+    "save_focused_papers": ("保存 Idea 论文简报", "Idea 论文简报"),
 }
 TRACE_FIELDS = {
     "research_brainstorm": "process", "assess_brainstorm": "process",
@@ -84,9 +88,6 @@ FIELDS = {
     "qualified": "通过筛选", "category": "栏目", "day": "日期", "job": "任务",
     "decision_note": "待研究者决定",
 }
-OPAQUE = re.compile(r"^(?:[\w-]+:)?[\da-f-]{32,}$|^gAS[A-Za-z0-9+/=]{16,}$", re.I)
-
-
 def short_name(name):
     return re.sub(r"\.v\d+$", "", name or "").rsplit(".", 1)[-1]
 
@@ -106,16 +107,6 @@ def unpack(raw, encoding):
 
 class Unreadable:
     """A stored output that this version cannot interpret."""
-
-
-def values(obj):
-    return obj if isinstance(obj, dict) else getattr(obj, "__dict__", {})
-
-
-def clean(value):
-    if not isinstance(value, str) or OPAQUE.fullmatch(value.strip()):
-        return ""
-    return redact_text(value.strip()[:9000])[:8000]
 
 
 def describe(value):
@@ -221,7 +212,7 @@ def calling_module(name, obj):
     return EXECUTORS.get(obj.get("action_id"), module) if name == "execute" else module
 
 
-def business_step(row):
+def business_step(row, *, report_context=None):
     name = short_name(row["function_name"])
     if name not in STEPS:
         return None
@@ -274,10 +265,19 @@ def business_step(row):
     if name == "read_sources" and isinstance(value, (list, tuple)) and len(value) == 1:
         subject = clean(values(value[0]).get("title"))
     stamp = row["completed_at_epoch_ms"] or row["started_at_epoch_ms"]
+    checkpoint = "error" if row["error"] is not None else "saved"
+    work = None
+    if report_context is not None:
+        report_subject, work, report_module = build_report(name, value, lines, error, checkpoint=checkpoint,
+                                                           **report_context)
+        subject = report_subject or subject
+        module = report_module or module
+    event_lines = [work["summary"]] if work and work["summary"] and not error else lines
+    event_title = f"{title} · {subject}" if work and subject else title
     return {"number": row["function_id"], "action": title, "module": module, "subject": subject,
-            "time": stamp, "checkpoint": "error" if row["error"] is not None else "saved",
+            "time": stamp, "checkpoint": checkpoint, "report": work,
             "result": lines, "error": error, "call": call_data(name, obj, module),
-            "events": step_events(name, row, value, title, lines, error, stamp)}
+            "events": step_events(name, row, value, event_title, event_lines, error, stamp)}
 
 
 def workflow_args(raw, encoding):
@@ -317,14 +317,64 @@ OWNERS = ("JobWorkflows", "ProposalWorkflows", "ResearchWorkflows")
 VERSIONS = ("", ".v2", ".v3")
 
 
+def business_step_tree(db, workflow_id, steps):
+    """Place shown checkpoints under their workflow and recorded invocation."""
+    if not steps:
+        return []
+    rows = db.execute(f"""{FAMILY}
+        SELECT w.workflow_uuid, w.name, w.attributes, w.parent_workflow_id, w.created_at,
+               o.workflow_uuid AS caller, o.function_id AS invocation
+        FROM family f JOIN workflow_status w ON w.workflow_uuid=f.id
+        LEFT JOIN operation_outputs o ON o.child_workflow_id=w.workflow_uuid
+             AND o.workflow_uuid!=w.workflow_uuid AND o.workflow_uuid IN (SELECT id FROM family)
+        ORDER BY w.workflow_uuid, (o.workflow_uuid=w.parent_workflow_id) DESC,
+                 (o.function_name='DBOS.getResult'), o.started_at_epoch_ms, o.workflow_uuid, o.function_id
+        """, (workflow_id,))
+    workflows = {}
+    for row in rows:
+        workflows.setdefault(row["workflow_uuid"], row)
+
+    branches = defaultdict(list)
+    checkpoints = {}
+    for step in steps:
+        owner, number = step["workflow"], step["number"]
+        node = {"workflow": owner, "number": number, "children": []}
+        checkpoints[owner, number] = node
+        branches[owner].append(((number, 0, owner), node))
+
+    groups = {workflow_id: {"children": []}}
+    for owner, _ in checkpoints:
+        lineage = set()
+        while owner not in groups:
+            row = workflows[owner]
+            lineage.add(owner)
+            parent, caller = row["parent_workflow_id"], row["caller"]
+            # A reused workflow may have been created outside this execution.
+            if parent == owner or parent not in workflows:
+                parent = caller
+            invocation = row["invocation"] if parent == caller else None
+            if parent is None or parent in lineage:
+                parent, invocation = workflow_id, None
+            node = groups[owner] = {
+                "workflow": owner,
+                "title": label(row["name"], json.loads(row["attributes"] or "{}") or {}),
+                "children": [],
+            }
+            if checkpoint := checkpoints.get((parent, invocation)):
+                checkpoint["children"].append(node)
+            else:
+                order = invocation if invocation is not None else float("inf")
+                branches[parent].append(((order, row["created_at"] or 0, owner), node))
+            owner = parent
+
+    for owner, children in branches.items():
+        groups[owner]["children"] = [node for _, node in sorted(children, key=lambda child: child[0])]
+    return groups[workflow_id]["children"]
+
+
 def event(kind, title, details, workflow, number, time, url=None):
     return {"kind": kind, "title": title, "details": details, "workflow": workflow,
             "number": number, "time": time, "url": url}
-
-
-def saved_url(value):
-    candidate = value if isinstance(value, str) else values(value).get("url")
-    return clean(candidate) if isinstance(candidate, str) and candidate.startswith(("https://", "http://")) else None
 
 
 def step_events(name, row, value, title, lines, error, stamp):
@@ -338,11 +388,12 @@ def step_events(name, row, value, title, lines, error, stamp):
         details = [f"{label}：{clean(obj[key])}" for key, label in pairs if clean(obj.get(key))]
         return [event("feedback", "读取人工反馈", details, workflow, number, stamp, saved_url(value))] if details else []
     if name in {"read_sources", "read_source", "read_brainstorm_context", "read_preferences", "read_interests",
-                "read", "prepare_article", "organize_source", "read_project_context", "collect", "discover"}:
+                "read", "prepare_article", "organize_source", "read_project_context", "collect", "discover",
+                "read_focused_ideas", "read_focused_topics", "search_focused_group", "search_focused_topic", "read_focused_evidence"}:
         kind = "evidence"
     elif name in {"commission_source", "draft", "select_action", "decide", "assess", "assess_brainstorm",
                   "extract", "request_input", "open_resolution", "resolve_source_change", "compose_task",
-                  "plan_project_event"}:
+                  "plan_project_event", "collection_brief", "plan_focused_queries", "assess_focused_idea_paper", "assess_focused_paper"}:
         kind = "decision"
     elif name in {"close_item", "acknowledge", "accept_plan", "apply_reconciliation", "apply_resolution",
                   "finish_resolution"}:
@@ -379,6 +430,39 @@ def merge_calls(fresh, older):
         for call in fresh
     )
     return fresh if duplicate else [*fresh, older]
+
+
+def report_contexts(rows):
+    """Use neighboring durable steps only when their workflow links the facts."""
+    contexts, idea_reads, planned = {}, {}, {}
+    by_id = {(row["workflow_uuid"], row["function_id"]): row for row in rows}
+    for (owner, number), row in sorted(by_id.items()):
+        name = short_name(row["function_name"])
+        context = contexts[owner, number] = {}
+        if name == "collection_brief":
+            following = by_id.get((owner, number + 1))
+            if following is not None and short_name(following["function_name"]) == "collect":
+                context["following"] = unpack(following["output"], following["serialization"])
+        if short_name(row["workflow_name"]) != "focused_papers":
+            continue
+        if name == "read_focused_ideas":
+            result = unpack(row["output"], row["serialization"])
+            if isinstance(result, (tuple, list)) and result and isinstance(result[0], (tuple, list)):
+                idea_reads[owner] = (number, result[0])
+        if name == "plan_focused_queries":
+            read_number, ideas = idea_reads.get(owner, (number, []))
+            offset = number - read_number - 1
+            if 0 <= offset < len(ideas):
+                context["fallback_idea"] = values(ideas[offset]).get("idea")
+            result = unpack(row["output"], row["serialization"])
+            if isinstance(result, (tuple, list)) and len(result) >= 2 and isinstance(result[0], (tuple, list)):
+                provenance = values(result[2]) if len(result) > 2 else {}
+                idea = provenance.get("idea") or context.get("fallback_idea")
+                if idea:
+                    planned.setdefault(owner, []).append((idea, result[0]))
+        if name == "search_focused_group":
+            context["planned"] = planned.get(owner, [])
+    return contexts
 
 
 def activity(metadata, workflow_id):
@@ -420,8 +504,9 @@ def activity(metadata, workflow_id):
             captured = []
         steps = []
         titles = {}
+        contexts = report_contexts(rows)
         for stored in rows[:120]:
-            step = business_step(stored)
+            step = business_step(stored, report_context=contexts[stored["workflow_uuid"], stored["function_id"]])
             owner = step["workflow"] = stored["workflow_uuid"]
             name = short_name(stored["function_name"])
             source_step = name in {"organize_source", "commission_source", "publish_manuscript", "brief_source", "publish_source_brief", "acknowledge", "read_source"}
@@ -457,12 +542,16 @@ def activity(metadata, workflow_id):
             if owner not in titles:
                 titles[owner] = item_titles(db, owner)
             source, item = titles[owner]
+            work = build_report(step_name, None, output, errors, checkpoint=checkpoint)[1] if checkpoint else {
+                "summary": "正在执行，尚未保存工作结果。" if fresh[-1]["status"] == "running"
+                           else "目前仅有 Agent 调用记录。", "sections": []}
             steps.append({"workflow": owner, "number": number, "action": title, "module": module,
                           "subject": item or source, "time": fresh[0]["time"], "checkpoint": checkpoint,
-                          "calls": fresh, "call": None, "result": output, "error": errors, "events": []})
-    steps.sort(key=lambda step: (step["time"] or 0, step["number"]))
-    more_steps = len(rows) > 120 or len(captured) > 360 or len(steps) > 120
-    steps = steps[:120]
+                          "calls": fresh, "call": None, "result": output, "error": errors, "events": [], "report": work})
+        steps.sort(key=lambda step: (step["time"] or 0, step["number"]))
+        more_steps = len(rows) > 120 or len(captured) > 360 or len(steps) > 120
+        steps = steps[:120]
+        step_tree = business_step_tree(db, workflow_id, steps)
     args = workflow_args(row["inputs"], row["serialization"])
     subject = next((clean(values(a).get("title")) for a in args if clean(values(a).get("title"))), "")
     if not subject and all(step["workflow"] == workflow_id for step in steps):
@@ -486,7 +575,7 @@ def activity(metadata, workflow_id):
     if errors and not any(entry["kind"] == "error" for entry in events):
         events.append(event("error", "已保存的任务错误", errors, workflow_id, None, run["completed_at"]))
     return {"run": run, "subject": subject, "more_steps": more_steps, "input": inputs,
-            "result": result, "error": errors, "steps": steps, "events": events,
+            "result": result, "error": errors, "steps": steps, "step_tree": step_tree, "events": events,
             "parents": refs["parents"], "children": refs["children"]}
 
 
