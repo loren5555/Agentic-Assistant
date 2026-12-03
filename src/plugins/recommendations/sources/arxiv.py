@@ -21,11 +21,12 @@ NS = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/
 
 
 class ArxivSettings(BaseModel):
-    """Bound one metadata request and space requests on the same source instance."""
+    """Bound query size, request time, and request frequency."""
 
     model_config = ConfigDict(extra="forbid")
     timeout_seconds: float = Field(default=45, gt=0)
     interval_seconds: float = Field(default=3, ge=3)
+    max_keywords: int = Field(default=5, gt=0, strict=True)
 
 
 class ArxivSource:
@@ -38,13 +39,18 @@ class ArxivSource:
         self.last_request = 0.0
         self.logger = get_logger("plugins.recommendations.sources.arxiv")
 
+    def query_terms(self, query: str) -> tuple[str, ...]:
+        """Keep the first configured number of terms, including quoted phrases."""
+        words = shlex.split(query)[:self.settings.max_keywords]
+        return tuple(word.replace('"', '') for word in words)
+
     @trace_call("tool", "arxiv.search")
     async def search(self, direction, day: str, limit: int, *, since: str | None = None, log_query: bool = True):
         """Read one bounded Atom feed within a coverage cell's date range."""
         start, end = (since, day) if since is not None else age_bounds(day, direction.age)
         start = max(start, "1991-01-01").replace("-", "")
         end = end.replace("-", "")
-        terms = [word.replace('"', '') for word in shlex.split(direction.query)]
+        terms = self.query_terms(direction.query)
         query = " AND ".join(f'all:"{word}"' for word in terms)
         if not query or limit <= 0:
             return [], []
@@ -53,7 +59,9 @@ class ArxivSource:
             "start": 0, "max_results": min(limit, 50),
             "sortBy": "relevance", "sortOrder": "descending",
         }
-        summary = repr(direction.query) if log_query else f"{len(terms)} terms"
+        summary = f"{len(terms)} terms"
+        if log_query:
+            summary = f"{summary} {shlex.join(terms)!r}"
         self.logger.info("arXiv search started: topic=%s from=%s to=%s.", summary, start, end)
         async with self.lock:
             await asyncio.sleep(max(0, self.settings.interval_seconds - (monotonic() - self.last_request)))

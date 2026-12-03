@@ -159,6 +159,7 @@ notion:
 arxiv:
   timeout_seconds: 45
   interval_seconds: 3
+  max_keywords: 5  # Keep the first terms in each search. A quoted phrase counts as one term.
 
 # The local key enables rec5 and the reviewed literature route.
 aminer:
