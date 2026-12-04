@@ -4,6 +4,7 @@ Research notes identify actual source pages and revisions. Candidate items descr
 possible independent decisions. Their URLs travel with the claims into human review.
 """
 
+import re
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
@@ -14,6 +15,7 @@ from assistant.runtime.records import ExecutionProcess
 
 BrainstormMode = Literal["material", "idea"]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+MARKDOWN_SOURCE_LINK = re.compile(r"\[[^\[\]\r\n]*\]\(((?:[^\s()<>]|\([^\s()<>]*\))+)\)")
 
 
 class ResearchNote(BaseModel):
@@ -36,17 +38,23 @@ class CandidateItem(BaseModel):
 
     title: Text
     claim: Text
-    evidence: list[Text] = Field(min_length=1)
+    evidence: list[Text] = Field(
+        min_length=1, description="Plain HTTP(S) source URLs, one URL per entry."
+    )
     next_step: Text
 
     @field_validator("evidence")
     @classmethod
     def check_sources(cls, values: list[str]) -> list[str]:
+        sources = []
         for value in values:
+            if link := MARKDOWN_SOURCE_LINK.fullmatch(value):
+                value = link[1]
             url = urlsplit(value)
-            if url.scheme not in {"https", "http"} or not url.hostname or url.username or url.password:
+            if url.scheme not in {"https", "http"} or not url.hostname or url.username is not None:
                 raise ValueError("Candidate evidence must contain source URLs")
-        return list(dict.fromkeys(values))
+            sources.append(value)
+        return list(dict.fromkeys(sources))
 
 
 class ExplorationReport(BaseModel):
