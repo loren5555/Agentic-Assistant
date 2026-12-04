@@ -123,18 +123,19 @@ Example:
             "relevance. Recommendations publish directly to Research Feed, outside Workbench."
         ),
         "epilog": """Scope:
-  Discovery Pool targets 100 recent finds; Research Feed selects five by default.
-  Sources include papers, findings, methods, tools and datasets.
+  Discovery Pool targets 100 recent finds. The default edition aims for five items
+  and publishes at most ten, subject to quality and per-column limits.
+  The four columns cover foundations and techniques, current research questions,
+  credible recent work, and noteworthy public events. The edition tries each column
+  first and runs one focused collection pass for any uncovered columns as needed.
   Exploration targets 40/30/20/10 across core/broader/neighboring/cross-disciplinary.
-  Daily recommendation maxima are caps, not quotas. Mainline Deep Read requires
-  complete primary text. Missing evidence is reported, not fabricated.
-  With discovery/evidence: codex, search and read public primary sources using
-  the logged-in Codex CLI; recommender: local assesses evidence before publication.
-  Configure codex.discovery_max_candidates and codex.discovery_recent_days to bound
-  search. Selected excerpts do not qualify as Mainline Deep Read.
+  Mainline Deep Read requires substantive original evidence that addresses a current
+  question. Frontier Radar requires a recent, verified original date. Exceptional
+  Event requires an official source. Missing evidence and coverage are reported.
+  With evidence: codex, the logged-in Codex CLI reads public primary sources.
+  With recommender: local, the configured model assesses retrieved evidence.
   With discovery/evidence: demo, use offline fixtures and never publish entries.
-  Discovery Pool retains broad recent finds; the selected Research Feed edition
-  defaults to five items. Optional likes personalize future editions automatically.
+  Optional likes personalize future editions automatically.
   Only an explicit Follow Up request enters process-signals and the proposal path.
   Normal runs select deep mode on runtime.recommendations.collector.deep_weekday
   (Monday=0, Sunday=6), otherwise light. Deep runs reuse a weekly Collector result.
@@ -153,7 +154,7 @@ for mode in ("deep", "light"):
         "help": f"Collect research in {mode} mode, then publish today's edition.",
         "description": (
             "Deep: weekly Codex acquisition with web/arXiv tools and reusable queries.\n"
-            "Light: local arXiv/optional AMiner queries using weekly directions and coverage gaps.\n"
+            "Light: arXiv/optional AMiner and bounded public web searches across the four columns.\n"
             "Both modes await acquisition before the same quality-gated daily edition."
         ),
         "epilog": """Cadence and durability:
@@ -161,7 +162,7 @@ for mode in ("deep", "light"):
   Both modes share the daily edition identity. Repeated submissions reuse progress.
   Distribution targets combine breadth and paper age over the last 90 days.
   Source failures are reported; existing Pool candidates remain eligible.
-  Local collection calls no model; subsequent primary-source reading may still use Codex.
+  Public web searches and primary-source reading can use Codex.
 
 Examples:
   python -m assistant run recommend-papers-deep

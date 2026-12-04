@@ -87,7 +87,7 @@
                 <mxCell id="interested" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;fontColor=#172033;arcSize=12;" value="Papers / Feed / Pool: Follow Up" vertex="1">
                     <mxGeometry height="65" width="160" x="40" y="964.5" as="geometry"/>
                 </mxCell>
-                <mxCell id="recommender" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Recommender&#xa;Evidence, reviews and selection" vertex="1">
+                <mxCell id="recommender" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Recommender&#xa;Select within each column" vertex="1">
                     <mxGeometry height="64" width="190" x="1000" y="1280" as="geometry"/>
                 </mxCell>
                 <mxCell id="feed" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;fontColor=#172033;arcSize=12;" value="Research Feed&#xa;English selected edition: up to 5" vertex="1">
@@ -379,7 +379,7 @@
                 <mxCell id="routing-responsibility" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=none;fontSize=14;fontColor=#172033;arcSize=12;" value="Components receive current task and relevant material. Workflows own approvals, versions, history and recovery." vertex="1">
                     <mxGeometry height="100" width="390" x="800" y="1050" as="geometry"/>
                 </mxCell>
-                <mxCell id="discover-to-evidence" edge="1" parent="1" source="recommendation-discovery" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#64748b;fontColor=#334155;fontSize=11;labelBackgroundColor=#ffffff;whiteSpace=wrap;labelWidth=120;exitX=1;exitY=0.25;entryX=0;entryY=0.25;entryDx=0;entryDy=0;exitDx=0;exitDy=0;" target="discovery-pool" value="Merge attributed candidates">
+                <mxCell id="discover-to-evidence" edge="1" parent="1" source="recommendation-discovery" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#64748b;fontColor=#334155;fontSize=11;labelBackgroundColor=#ffffff;whiteSpace=wrap;labelWidth=120;exitX=1;exitY=0.25;entryX=0;entryY=0.25;entryDx=0;entryDy=0;exitDx=0;exitDy=0;" target="discovery-pool" value="Merge leads with suggested columns">
                     <mxGeometry relative="1" x="-0.037" y="16" as="geometry">
                         <mxPoint as="offset"/>
                     </mxGeometry>
@@ -392,16 +392,16 @@
                 <mxCell id="recommendation-design-label" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontColor=#475569;fontStyle=1;" value="Research newspaper — broad discoveries and a small selected edition" vertex="1">
                     <mxGeometry height="35" width="650" x="650" y="1225" as="geometry"/>
                 </mxCell>
-                <mxCell id="recommendation-discovery" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Collector&#xa;Weekly Codex / daily local" vertex="1">
+                <mxCell id="recommendation-discovery" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Collector&#xa;Acquire and refill by column" vertex="1">
                     <mxGeometry height="64" width="190" x="325" y="1280" as="geometry"/>
                 </mxCell>
-                <mxCell id="recommendation-evidence" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Evidence Reader&#xa;Read primary material" vertex="1">
+                <mxCell id="recommendation-evidence" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Evidence Reader&#xa;Resolve and read sources" vertex="1">
                     <mxGeometry height="64" width="190" x="1000" y="1420" as="geometry"/>
                 </mxCell>
                 <mxCell id="discovery-pool" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Discovery Pool&#xa;Chinese quick skim: 50–100 finds" vertex="1">
                     <mxGeometry height="64" width="190" x="650" y="1280" as="geometry"/>
                 </mxCell>
-                <mxCell id="pool-to-recommender" edge="1" parent="1" source="discovery-pool" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="recommender" value="Rank cached discoveries">
+                <mxCell id="pool-to-recommender" edge="1" parent="1" source="discovery-pool" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="recommender" value="Read leads by column">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
                 <mxCell id="selective-reading" edge="1" parent="1" source="recommender" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;exitX=0.75;exitY=1;entryX=0.75;entryY=0;" target="recommendation-evidence" value="Inspect promising sources">

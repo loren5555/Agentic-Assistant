@@ -9,15 +9,18 @@ Responsibility:
     archive oldest unliked cache rows beyond capacity. Feed retains selected reports.
 """
 
+from collections import defaultdict
 from collections.abc import Mapping
 from datetime import date
 import hashlib
+from urllib.parse import urlsplit
 
 from plugins._shared.notion.client import Client
 
 from assistant.components.data.discovery_pool.models import DiscoveryEntry
-from assistant.components.recommendations.discovery.identity import candidate_identity
+from assistant.components.recommendations.discovery.identity import candidate_identity, normalized_title, same_title_lead
 from assistant.components.recommendations.discovery.models import PaperCandidate
+from assistant.components.recommendations.discovery.source_policy import is_public_web_url
 from logger import get_logger, trace_call
 from plugins._shared.notion.config import ResearchFeedSettings
 
@@ -186,26 +189,55 @@ class DiscoveryPool:
         self.logger.info("Refreshing Discovery Pool: discovered=%d capacity=%d.", len(candidates), limit)
         with Client(auth=self.settings.token) as client:
             pages = self._query(client)
-            known = {plain(page["properties"]["Stable ID"]): page for page in pages}
-            aliases = {candidate_identity(self._entry(page).candidate.model_copy(update={"doi": ""})): page for page in pages}
+            current = {page["id"]: page for page in pages}
+            known = {plain(page["properties"]["Stable ID"]): page["id"] for page in pages}
+            aliases, titles, incoming = {}, defaultdict(set), defaultdict(set)
+            for page in pages:
+                previous = self._entry(page).candidate
+                aliases[candidate_identity(previous.model_copy(update={"doi": ""}))] = page["id"]
+                titles[normalized_title(previous.title)].add(page["id"])
+            for candidate in candidates:
+                if candidate.url and not candidate.demo:
+                    incoming[normalized_title(candidate.title)].add(candidate_identity(candidate))
             created = updated = 0
             for candidate in candidates:
                 if candidate.demo:
                     continue
-                candidate.id = candidate_identity(candidate)
-                key = hashlib.sha256(candidate.id.encode()).hexdigest()
+                candidate = candidate.model_copy()
+                key = hashlib.sha256(candidate_identity(candidate).encode()).hexdigest()
                 alias = candidate_identity(candidate.model_copy(update={"doi": ""}))
-                if key not in known and alias in aliases:
-                    known[key] = aliases[alias]
-                if key in known:
-                    previous = self._entry(known[key]).candidate
+                page_id = known.get(key) or aliases.get(alias)
+                title = normalized_title(candidate.title)
+                # A unique title is only a fallback between a lead and a source record.
+                if not page_id and title and len(titles[title]) == 1 and len(incoming[title]) <= 1:
+                    possible_id, = titles[title]
+                    possible = self._entry(current[possible_id]).candidate
+                    if is_public_web_url(candidate.url or possible.url) and same_title_lead(possible, candidate):
+                        page_id = possible_id
+                if page_id:
+                    previous = self._entry(current[page_id]).candidate
                     candidate.direction_ids = previous.direction_ids or candidate.direction_ids
                     candidate.discovery_sources = list(dict.fromkeys(previous.discovery_sources + candidate.discovery_sources))
+                    candidate.quality = candidate.quality.model_copy(update={
+                        "sources": list(dict.fromkeys(previous.quality.sources + candidate.quality.sources)),
+                        "authors": candidate.quality.authors or previous.quality.authors,
+                    })
+                    candidate.column_hints = list(dict.fromkeys(
+                        getattr(previous, "column_hints", []) + getattr(candidate, "column_hints", [])
+                    ))
+                    candidate.doi = candidate.doi or previous.doi
+                    if previous.url and (not candidate.url or urlsplit(candidate.url).hostname in {"doi.org", "dx.doi.org"}):
+                        candidate.url = previous.url
+                    if not candidate.display_title and previous.display_title:
+                        candidate.display_title = previous.display_title
+                        candidate.summary = previous.summary or candidate.summary
                     candidate.openreview_forum = candidate.openreview_forum or previous.openreview_forum
                     candidate.published_date = candidate.published_date or previous.published_date
+                candidate.id = candidate_identity(candidate)
+                key = hashlib.sha256(candidate.id.encode()).hexdigest()
                 properties = {
                     **presentation(candidate), "Stable ID": {"rich_text": text(key)},
-                    "URL": {"url": candidate.url}, "Kind": {"select": {"name": candidate.kind}},
+                    "URL": {"url": candidate.url or None}, "Kind": {"select": {"name": candidate.kind}},
                     "Breadth": {"select": {"name": candidate.breadth}},
                     "Last Seen": {"date": {"start": day}},
                 }
@@ -214,23 +246,25 @@ class DiscoveryPool:
                 except ValueError:
                     published = None
                 properties["Published"] = {"date": {"start": published} if published else None}
-                if key in known:
-                    previous_page = known[key]
-                    updated_page = client.pages.update(page_id=previous_page["id"], properties=properties)
+                if page_id:
+                    previous_page = current[page_id]
+                    page = client.pages.update(page_id=page_id, properties=properties)
                     if self.record_maintenance:
                         from assistant.components.data.version import PageVersion
                         self.record_maintenance(PageVersion.from_notion(previous_page, "Agent Version"),
-                                                PageVersion.from_notion(updated_page, "Agent Version"))
-                    if updated_page:
-                        known[key] = updated_page
+                                                PageVersion.from_notion(page, "Agent Version"))
                     updated += 1
                 else:
                     properties.update({"First Seen": {"date": {"start": day}}, "State": {"select": {"name": "Active"}}})
+                    source_line = f"原文来源：{candidate.url}" if candidate.url else "原文来源待确认。"
                     page = client.pages.create(parent={"type": "data_source_id", "data_source_id": self.source_id}, properties=properties,
-                                               markdown=f"原标题：{candidate.title}\n\n原文来源：{candidate.url}\n\n{candidate.summary or candidate.discovery_reason}\n\n## 可能的启发\n\n{candidate.discovery_reason}\n\n## 速览判断\n\n{quality_notes(candidate)}\n\n发现线索，仅作速览；尚未完成精读。")
-                    known[key] = page
-                    aliases[alias] = page
+                                               markdown=f"原标题：{candidate.title}\n\n{source_line}\n\n{candidate.summary or candidate.discovery_reason}\n\n## 可能的启发\n\n{candidate.discovery_reason}\n\n## 速览判断\n\n{quality_notes(candidate)}\n\n发现线索，仅作速览；尚未完成精读。")
                     created += 1
+                if page:
+                    current[page["id"]] = page
+                    known[key] = page["id"]
+                    aliases[alias] = page["id"]
+                    titles[title].add(page["id"])
             pages = self._query(client)
             retained = []
             retired = 0

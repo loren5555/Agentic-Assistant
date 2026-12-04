@@ -1,8 +1,26 @@
 """Normalize paper identities shared by discovery, deduplication and publication."""
 
 import re
+from unicodedata import normalize
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from assistant.components.recommendations.discovery.models import PaperCandidate
+
+
+def normalized_title(title: str) -> str:
+    """Normalize Unicode, capitalization and whitespace for exact title comparisons."""
+    return " ".join(normalize("NFKC", title).casefold().split())
+
+
+def same_title_lead(first: PaperCandidate, second: PaperCandidate) -> bool:
+    """Join a title-only lead to a source record when known metadata agrees."""
+    if bool(first.url) == bool(second.url) or normalized_title(first.title) != normalized_title(second.title):
+        return False
+    prior_id, later_id = candidate_identity(first), candidate_identity(second)
+    if prior_id.startswith("doi:") and later_id.startswith("doi:") and prior_id != later_id:
+        return False
+    earlier = {normalized_title(name) for name in first.quality.authors if name.strip()}
+    later = {normalized_title(name) for name in second.quality.authors if name.strip()}
+    return earlier <= later or later <= earlier
 
 
 def candidate_identity(candidate: PaperCandidate) -> str:

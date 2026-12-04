@@ -45,7 +45,8 @@ class ArxivSource:
         return tuple(word.replace('"', '') for word in words)
 
     @trace_call("tool", "arxiv.search")
-    async def search(self, direction, day: str, limit: int, *, since: str | None = None, log_query: bool = True):
+    async def search(self, direction, day: str, limit: int, *, since: str | None = None,
+                     log_query: bool = True, newest_first: bool = False):
         """Read one bounded Atom feed within a coverage cell's date range."""
         start, end = (since, day) if since is not None else age_bounds(day, direction.age)
         start = max(start, "1991-01-01").replace("-", "")
@@ -57,7 +58,7 @@ class ArxivSource:
         parameters = {
             "search_query": f"({query}) AND submittedDate:[{start}0000 TO {end}2359]",
             "start": 0, "max_results": min(limit, 50),
-            "sortBy": "relevance", "sortOrder": "descending",
+            "sortBy": "submittedDate" if newest_first else "relevance", "sortOrder": "descending",
         }
         summary = f"{len(terms)} terms"
         if log_query:

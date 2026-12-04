@@ -14,6 +14,7 @@ Responsibility:
     in the business diagram.
 """
 
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 import hashlib
@@ -27,13 +28,25 @@ from assistant.workflows.steps import collect_research as collection_steps
 from assistant.workflows.tasks import focused_papers as focused_tasks
 from assistant.workflows.tasks import research_newspaper as newspaper_tasks
 from assistant.components.data.discovery_pool.models import DiscoveryEntry
-from assistant.components.recommendations.recommender.models import CATEGORIES, Recommendation, RecommendationAssessment, RecommendationRun
+from assistant.components.recommendations.recommender.models import (
+    CATEGORIES, ColumnEditionReport, EditionItem, Recommendation, RecommendationAssessment, RecommendationRun,
+)
+from assistant.components.recommendations.recommender.policy import COLUMN_PURPOSES, column_order
 from assistant.components.recommendations.discovery.models import DiscoveryResult, PaperCandidate, ResearchInterest
-from assistant.components.recommendations.evidence_reader.models import PaperEvidence
+from assistant.components.recommendations.evidence_reader.models import PaperEvidence, resolved_candidate
 from assistant.runtime.index import WorkIndex
 from assistant.runtime.services import Services
 from logger import get_logger, trace_call
-from assistant.components.recommendations.discovery.source_policy import primary_candidate
+from assistant.components.recommendations.discovery.source_policy import is_public_web_url, primary_candidate
+
+
+@dataclass
+class EditionScreening:
+    """Preserve read identities and qualified candidates across both acquisition passes."""
+
+    examined: set[str] = field(default_factory=set)
+    verified: set[str] = field(default_factory=set)
+    qualified: list[Recommendation] = field(default_factory=list)
 
 
 @DBOS.dbos_class("ResearchWorkflows")
@@ -57,7 +70,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             services: Lazy provider implementations.
             index: Local source/publication index.
             directory: Parent directory for readable run reports.
-            maxima: Configurable daily upper bounds; unspecified categories use one.
+            maxima: Configurable daily upper bounds. Other categories use the edition cap.
         """
         super().__init__("research")
         self.services = services
@@ -67,7 +80,6 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
         self.maxima = {category: self.settings.selected_count for category in CATEGORIES}
         self.maxima.update(maxima)
         self.demo = services.config.providers.discovery == "demo"
-        options = services.config.provider_options.get(services.config.providers.discovery, {})
         self.recent_days = self.settings.collector.frontier_days
         self.logger = get_logger("workflows.tasks.recommend_papers")
 
@@ -108,236 +120,285 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
         Returns:
             Report of actual publications, failures, exclusions, and selected fixtures.
         """
-        report = RecommendationRun(demo=self.demo)
-        self.logger.info(
-            'Recommendation run started: day=%s demo=%s maxima=%s.',
-            day,
-            self.demo,
-            self.maxima,
-            extra={"details": {'workflow': DBOS.workflow_id}},
-        )
-        if self.demo:
-            self.logger.info("Offline demo: real interest reads, model assessment, and Feed publication are disabled.")
+        report = RecommendationRun(demo=self.demo, columns={column: ColumnEditionReport() for column in CATEGORIES})
         interests = [] if self.demo else self.read_preferences()
         discovery_error = None
         try:
             discovery = supplied_discovery if supplied_discovery is not None else await self.discover(interests, day)
         except Exception as error:
-            report.source_failures["discovery"] = f"{type(error).__name__}: {error}"
-            if getattr(error, "process", None) is not None:
-                report.failed_processes["discovery"] = error.process
+            self._source_failure(report, "discovery", error)
             if self.demo:
                 raise
             discovery_error = error
-            discovery = DiscoveryResult(candidates=[], notes=["Search failed; selecting from the existing discovery cache"])
-            self.logger.warning("Search unavailable; trying the accumulated Discovery Pool.")
-        report.source_failures.update(discovery.source_failures)
+            discovery = DiscoveryResult(candidates=[], notes=["Search failed. Selecting from the existing discovery cache"])
+            self.logger.warning("Search unavailable. Trying the accumulated Discovery Pool.")
+        report.source_failures.update(getattr(discovery, "source_failures", {}))
         report.discovery = discovery
         entries = []
         if not self.demo:
-            if supplied_discovery is None:
-                entries = self.refresh_pool(discovery.candidates, day)
-            else:
-                entries = self.read_pool()
+            entries = (self.refresh_pool(discovery.candidates, day)
+                       if supplied_discovery is None else self.read_pool())
         report.pool_count = len(entries)
         if discovery_error is not None and not entries:
             await self._record_report(day, report, record_event=False)
             raise discovery_error
-        candidates = discovery.candidates if self.demo else [
-            entry.candidate for entry in entries
-            if not entry.selected and entry.feedback != "Not Interested"
-        ]
-        supported = []
-        for candidate in candidates:
-            prepared = primary_candidate(candidate)
-            if prepared is None:
-                report.rejected[candidate.id] = "OpenReview excluded; no independent source link"
-                self.logger.debug("Skipping OpenReview-only candidate: title=%r.", candidate.title)
-            else:
-                supported.append(prepared)
-        if len(supported) != len(candidates):
-            self.logger.info("Source eligibility checked: available=%d OpenReview_only_skipped=%d.",
-                             len(supported), len(candidates) - len(supported))
-        candidates = supported
-        if candidates and not self.demo:
-            try:
-                candidates = await self.rank(candidates, interests, day)
-            except Exception as error:
-                report.source_failures["ranking"] = f"{type(error).__name__}: {error}"
-                await self._record_report(day, report, record_event=False)
-                raise
-        counts = {category: 0 for category in CATEGORIES}
-        seen = set()
-        reads = 0
 
-        for position, candidate in enumerate(candidates, start=1):
+        candidates = discovery.candidates if self.demo else self._available_candidates(entries)
+        columns = [column for column in CATEGORIES if self.maxima[column] > 0]
+        counts = dict.fromkeys(CATEGORIES, 0)
+        screening = EditionScreening()
+        edition_policy = ResearchInterest(
+            id="edition-policy", title="Edition date and evidence scope",
+            description=(f"Recommendation date {day}. Frontier Radar requires a first public or primary "
+                         f"publication date within {self.recent_days} days. Mainline Deep Read requires "
+                         "substantive primary material that answers a current question."),
+        )
+        context = self._assessment_context([*interests, edition_policy], report)
+        budget = self.settings.reading_budget
+        # Preserve one initial look per enabled column before reserving refill reads.
+        reserved = min(len(columns), max(0, budget - len(columns)), max(1, budget // 3)) if not self.demo else 0
+        ranked = await self._rank_for_edition(candidates, columns, interests, day, report) if columns else []
+        await self._screen(ranked, budget - reserved, day, context, report, screening)
+        await self._fill_columns(columns, screening.qualified, entries, counts, day, report)
+
+        missing = [column for column in columns if not counts[column]]
+        if (missing and not self.demo and report.reading_attempts < budget
+                and len(report.selected) < self.settings.selected_count):
+            supplemental = await self._supplement(day, interests, missing, report)
+            context = self._assessment_context([*interests, edition_policy], report)
+            if supplemental:
+                entries = self.refresh_pool(supplemental, day)
+                report.pool_count = len(entries)
+                supplemental_ids = {candidate_identity(candidate) for candidate in supplemental}
+                fresh = [candidate for candidate in self._available_candidates(entries)
+                         if candidate_identity(candidate) in supplemental_ids
+                         and candidate_identity(candidate) not in screening.examined]
+                if fresh:
+                    fresh = await self._rank_for_edition(fresh, missing, interests, day, report)
+                    await self._screen(fresh, budget, day, context, report, screening)
+                    await self._fill_columns(missing, screening.qualified, entries, counts, day, report)
+                else:
+                    for column in missing:
+                        report.columns[column].notes.append("补采未带来尚未检查且可用的新候选。")
+
+        if report.reading_attempts < budget and len(report.selected) < self.settings.selected_count:
+            await self._screen(ranked, budget, day, context, report, screening)
+            await self._fill_columns(columns, screening.qualified, entries, counts, day, report)
+        for recommendation in screening.qualified:
             if len(report.selected) >= self.settings.selected_count:
                 break
-            self.logger.info(
-                'Recommendation candidate %d/%d: title=%r.',
-                position,
-                len(candidates),
-                candidate.title[:120],
-                extra={"details": {'id': candidate.id}},
-            )
-            identity = candidate_identity(candidate)
-            if identity in seen:
-                report.rejected[candidate.id] = "Duplicate source identity in this run"
-                self.logger.info(
-                    'Candidate rejected: title=%r reason=duplicate within run.',
-                    candidate.title,
-                    extra={"details": {'id': candidate.id}},
-                )
-                continue
-            seen.add(identity)
-            if not self.demo and not candidate.demo and self.find_duplicate(candidate):
-                report.rejected[candidate.id] = "Previously published recommendation"
-                self.logger.info(
-                    'Candidate rejected: title=%r reason=previously published.',
-                    candidate.title,
-                    extra={"details": {'id': candidate.id}},
-                )
-                continue
+            category = recommendation.assessment.category
+            if counts[category] < self.maxima[category]:
+                await self._publish_one(recommendation, entries, counts, day, report)
 
-            if reads >= self.settings.reading_budget:
-                self.logger.info("Reading budget reached: attempts=%d published=%d.", reads, len(report.published))
+        for column in CATEGORIES:
+            if self.maxima[column] <= 0:
+                report.columns[column].notes.append("该栏配置的发布上限为零。")
+            elif not counts[column]:
+                report.columns[column].notes.append("本轮该栏没有发布。")
+                if len(report.selected) >= self.settings.selected_count:
+                    report.columns[column].notes.append("本日入选总数已达到上限。")
+                elif report.reading_attempts >= budget:
+                    report.columns[column].notes.append(f"本轮已用完 {budget} 个候选的阅读额度。")
+                elif not report.columns[column].qualified:
+                    report.columns[column].notes.append("已检查的材料中没有达到该栏要求的条目。")
+        await self.save_report(day, report)
+        self.logger.info("Recommendation run completed: reads=%d selected=%d published=%d failed_sources=%d.",
+                         report.reading_attempts, len(report.selected), len(report.published), len(report.source_failures))
+        return report
+
+    @staticmethod
+    def _available_candidates(entries: list[DiscoveryEntry]) -> list[PaperCandidate]:
+        return [entry.candidate for entry in entries if not entry.selected and entry.feedback != "Not Interested"]
+
+    @staticmethod
+    def _active_topics(report: RecommendationRun) -> list[str]:
+        return list(dict.fromkeys(topic for discovery in (report.discovery, report.supplemental_discovery)
+                                  for topic in getattr(discovery, "active_topics", [])))
+
+    def _assessment_context(self, interests: list[ResearchInterest], report: RecommendationRun) -> list[ResearchInterest]:
+        topics = [ResearchInterest(id=f"active-research-topic:{index}", title=topic,
+                                   description="Public focus of a currently watched research Idea.")
+                  for index, topic in enumerate(self._active_topics(report))]
+        return [*topics, *interests]
+
+    @staticmethod
+    def _source_failure(report: RecommendationRun, key: str, error: Exception) -> None:
+        report.source_failures[key] = f"{type(error).__name__}: {error}"
+        if getattr(error, "process", None) is not None:
+            report.failed_processes[key] = error.process
+
+    @staticmethod
+    def _reject(report: RecommendationRun, candidate: PaperCandidate, reason: str, category=None) -> None:
+        report.rejected[candidate.id] = reason
+        columns = [category] if category else getattr(candidate, "column_hints", [])
+        for column in columns:
+            if column in report.columns:
+                report.columns[column].rejected.append(EditionItem(title=candidate.title, url=candidate.url, detail=reason))
+
+    async def _rank_for_edition(self, candidates, columns, interests, day, report):
+        supported = []
+        for candidate in candidates:
+            prepared = primary_candidate(candidate, allow_title_lookup=True)
+            if prepared is not None:
+                supported.append(prepared)
+            else:
+                self._reject(report, candidate, "Independent primary source or a usable title required")
+        if self.demo or not supported:
+            return supported
+        try:
+            ranked = await self.rank(supported, interests, day)
+        except Exception as error:
+            self._source_failure(report, "ranking", error)
+            await self._record_report(day, report, record_event=False)
+            raise
+        return column_order(ranked, columns)
+
+    async def _supplement(self, day, interests, columns, report):
+        request = self.collection_brief(day, "light", interests, columns)
+        acquired = await self.collect(request)
+        prepared = await self.prepare_pool_display(acquired)
+        discovery = prepared.discovery
+        report.supplemental_discovery = discovery
+        report.source_failures.update({f"refill:{key}": reason for key, reason in discovery.source_failures.items()})
+        return discovery.candidates
+
+    async def _screen(self, candidates, limit, day, context, report, screening):
+        for candidate in candidates:
+            if report.reading_attempts >= limit:
                 break
-            reads += 1
-            try:
-                evidence = await self.read(candidate)
-            except Exception as error:
-                self.logger.warning(
-                    'Evidence retrieval failed: title=%r error_type=%s; continuing other candidates.',
-                    candidate.title, type(error).__name__,
-                    extra={"details": {'candidate': candidate.id}},
-                )
-                # A failed individual source is recorded, not replaced by invented evidence.
-                report.source_failures[candidate.id] = f"{type(error).__name__}: {error}"
-                if getattr(error, "process", None) is not None:
-                    report.failed_processes[candidate.id] = error.process
-                report.rejected[candidate.id] = "Primary evidence retrieval failed"
+            lead = candidate_identity(candidate)
+            if lead in screening.examined:
                 continue
+            screening.examined.add(lead)
+            if lead in screening.verified or (candidate.url and not self.demo and not candidate.demo
+                                              and self.find_duplicate(candidate)):
+                self._reject(report, candidate, "Previously published or already examined source")
+                continue
+            report.reading_attempts += 1
+            evidence = await self.read(candidate)
             report.evidence[candidate.id] = evidence
             if evidence.failure:
-                self.logger.warning(
-                    'Evidence source reported a failure: title=%r reason=%s.',
-                    candidate.title, evidence.failure[:180],
-                    extra={"details": {'candidate': candidate.id, 'detail': evidence.failure[:240]}},
-                )
                 report.source_failures[candidate.id] = evidence.failure
+                if evidence.process is not None:
+                    report.failed_processes[candidate.id] = evidence.process
             if not evidence.primary_source or not evidence.text.strip():
-                report.rejected[candidate.id] = "Accessible primary evidence required"
-                self.logger.info(
-                    'Candidate rejected: title=%r reason=accessible primary evidence required.',
-                    candidate.title,
-                    extra={"details": {'id': candidate.id}},
-                )
+                self._reject(report, candidate, "Accessible primary evidence required")
                 continue
 
+            lead_metadata = candidate
+            candidate = resolved_candidate(lead_metadata, evidence)
+            identities = {candidate_identity(candidate)}
+            if candidate.url:
+                identities.add(candidate_identity(candidate.model_copy(update={"doi": ""})))
+            usable_url = candidate.url if self.demo or candidate.demo else is_public_web_url(candidate.url)
+            if not usable_url or identities.intersection(screening.verified):
+                self._reject(report, candidate, "Independent source identity missing or already examined")
+                continue
+            screening.verified.update(identities)
+            if (not self.demo and not candidate.demo
+                    and (candidate.url, candidate.doi) != (lead_metadata.url, lead_metadata.doi)):
+                if self.find_duplicate(candidate):
+                    self._reject(report, candidate, "Previously published under the resolved primary source")
+                    continue
             try:
-                assessment_context = [*interests, ResearchInterest(
-                    id="edition-policy", title="Edition date and evidence scope",
-                    description=f"Recommendation date: {day}. Frontier Radar needs a publication within the previous {self.recent_days} days. Older useful work can be Understanding Daily. Abstract-level evidence is sufficient for a qualified reading lead, but never for Mainline Deep Read.",
-                )]
-                assessment = await self.assess(candidate, evidence, assessment_context)
+                assessment = await self.assess(candidate, evidence, context)
             except Exception as error:
                 report.pending_recovery[candidate.id] = f"Assessment failed: {type(error).__name__}: {error}"
                 await self._record_report(day, report, record_event=False)
                 raise
-            category = assessment.category
-            if not assessment.qualified or category is None:
-                report.rejected[candidate.id] = assessment.reason
-                self.logger.info(
-                    'Candidate rejected by assessment: title=%r reason=%s.',
-                    candidate.title, assessment.reason[:240],
-                    extra={"details": {'id': candidate.id}},
-                )
+            rejected = self._evidence_rejection(candidate, lead_metadata, evidence, assessment, day)
+            if rejected:
+                self._reject(report, candidate, rejected, assessment.category)
                 continue
-            if category == "Frontier Radar":
-                try:
-                    published = date.fromisoformat(candidate.published_date)
-                except ValueError:
-                    published = None
-                end = date.fromisoformat(day)
-                start = end - timedelta(days=self.recent_days - 1)
-                if published is None or not start <= published <= end:
-                    report.rejected[candidate.id] = "Frontier Radar requires a verified date within the recent search window"
-                    self.logger.info("Candidate rejected: title=%r reason=recent publication date required.", candidate.title)
-                    continue
-            if category == "Mainline Deep Read" and not evidence.full_text:
-                report.rejected[candidate.id] = "Mainline Deep Read requires complete primary text"
-                self.logger.info(
-                    'Candidate rejected: title=%r reason=full text required for deep read.',
-                    candidate.title,
-                    extra={"details": {'id': candidate.id}},
-                )
-                continue
-            missing_categories = [name for name, count in counts.items() if count == 0]
-            if (len(report.selected) < self.settings.minimum_count
-                    and missing_categories and counts[category] > 0):
-                report.rejected[candidate.id] = "Deferred until category coverage has a qualified candidate"
-                self.logger.info(
-                    "Candidate deferred for category coverage: title=%r category=%s missing=%s.",
-                    candidate.title, category, missing_categories,
-                    extra={"details": {"id": candidate.id}},
-                )
-                continue
-            if counts[category] >= self.maxima[category]:
-                report.rejected[candidate.id] = f"Daily maximum reached for {category}"
-                self.logger.info(
-                    'Candidate rejected: title=%r reason=daily maximum reached category=%s.',
-                    candidate.title, category,
-                    extra={"details": {'id': candidate.id}},
-                )
-                continue
+            screening.qualified.append(Recommendation(candidate=candidate, evidence=evidence, assessment=assessment, day=day))
+            detail = assessment.reason
+            if assessment.category == "Frontier Radar":
+                detail = f"{candidate.published_date} · {detail}"
+            elif assessment.category == "Mainline Deep Read":
+                detail = f"{assessment.research_question} · {evidence.reading_scope} · {detail}"
+            report.columns[assessment.category].qualified.append(EditionItem(
+                title=candidate.title, url=evidence.source_url or candidate.url, detail=detail,
+            ))
 
-            counts[category] += 1
-            recommendation = Recommendation(candidate=candidate, evidence=evidence,
-                                             assessment=assessment, day=day)
-            self.logger.info(
-                'Candidate selected: title=%r category=%s count=%d maximum=%d.',
-                candidate.title, category,
-                counts[category],
-                self.maxima[category],
-                extra={"details": {'id': candidate.id}},
-            )
-            if self.demo or candidate.demo:
-                report.selected.append(recommendation)
-                report.demo = True
-                self.logger.info(
-                    'Synthetic recommendation retained locally only; no Feed write.',
-                    extra={"details": {'candidate': candidate.id}},
-                )
-                continue
-
+    def _evidence_rejection(self, candidate, lead_metadata, evidence, assessment, day):
+        category = assessment.category
+        if not assessment.qualified or category is None:
+            return assessment.reason or "No column qualified"
+        if category == "Frontier Radar":
             try:
-                recommendation.evidence = await self.prepare_article(recommendation)
-                recommendation.manuscript = await self.write_feed(recommendation)
-                if not recommendation.manuscript.ready_to_publish:
-                    raise ValueError(recommendation.manuscript.missing_material or "Insufficient material for a standalone article")
-            except Exception as error:
-                counts[category] -= 1
-                report.source_failures[candidate.id] = f"Article writing failed: {type(error).__name__}: {error}"
-                self.logger.exception("Article writing failed: %s; continuing candidates.", candidate.title)
-                continue
-            url = await self.publish(recommendation, day, report)
-            report.selected.append(recommendation)
-            report.published.append(url)
-            if not self.demo:
-                entry = next(entry for entry in entries if entry.candidate.id == candidate.id
-                             or candidate_identity(entry.candidate) == candidate_identity(candidate))
-                self.mark_selected(entry)
+                published = date.fromisoformat(candidate.published_date)
+            except ValueError:
+                return "Frontier Radar requires an attributable original publication date"
+            end = date.fromisoformat(day)
+            if not end - timedelta(days=self.recent_days - 1) <= published <= end:
+                return "Original publication date outside the Frontier Radar window"
+            resolved = getattr(evidence, "resolved_source", None)
+            if (resolved is not None
+                    and resolved.matches(lead_metadata, evidence.quality.authors, content_url=evidence.source_url)
+                    and resolved.attributable_date() == candidate.published_date):
+                return ""
+            sources = set(lead_metadata.discovery_sources)
+            arxiv_id = candidate_identity(lead_metadata.model_copy(update={"doi": ""}))
+            if not ("arxiv" in sources and "codex" not in sources and arxiv_id.startswith("arxiv:")
+                    and lead_metadata.published_date == candidate.published_date):
+                return "Frontier Radar requires a date verified by an original record or the arXiv API"
+        if category == "Mainline Deep Read":
+            depth = getattr(evidence, "evidence_depth", None)
+            if depth != "substantive" and (depth is not None or not evidence.full_text):
+                return "Mainline Deep Read requires substantive primary material"
+            if not getattr(assessment, "research_question", "").strip():
+                return "Mainline Deep Read requires a concrete current research question"
+        if category == "Exceptional Event":
+            if not evidence.source_url or getattr(assessment, "official_source_url", "") != evidence.source_url:
+                return "Exceptional Event requires an official source for the specific event"
+        return ""
 
-        await self.save_report(day, report)
-        missing_categories = [category for category, count in counts.items() if count == 0]
-        self.logger.info(
-            "Recommendation run completed: candidates=%d selected=%d minimum=%d maximum=%d "
-            "published=%d rejected=%d source_failures=%d missing_categories=%s.",
-            len(candidates), len(report.selected), self.settings.minimum_count,
-            self.settings.selected_count, len(report.published), len(report.rejected),
-            len(report.source_failures), missing_categories,
-        )
-        return report
+    async def _fill_columns(self, columns, qualified, entries, counts, day, report):
+        for column in columns:
+            if len(report.selected) >= self.settings.selected_count:
+                break
+            if counts[column]:
+                continue
+            for recommendation in qualified:
+                if recommendation.assessment.category == column:
+                    if await self._publish_one(recommendation, entries, counts, day, report):
+                        break
+
+    async def _publish_one(self, recommendation, entries, counts, day, report) -> bool:
+        candidate = recommendation.candidate
+        category = recommendation.assessment.category
+        if any(published.candidate.id == candidate.id for published in report.selected):
+            return False
+        if self.demo or candidate.demo:
+            report.selected.append(recommendation)
+            report.demo = True
+            counts[category] += 1
+            return True
+        if candidate.id in report.rejected:
+            return False
+        try:
+            recommendation.evidence = await self.prepare_article(recommendation)
+            manuscript = await self.write_feed(recommendation)
+            if isinstance(manuscript, str):
+                raise ValueError(manuscript)
+            recommendation.manuscript = manuscript
+            if not recommendation.manuscript.ready_to_publish:
+                raise ValueError(recommendation.manuscript.missing_material or "Insufficient material for a standalone article")
+        except Exception as error:
+            self._source_failure(report, candidate.id, error)
+            self._reject(report, candidate, f"Article writing failed: {type(error).__name__}: {error}", category)
+            self.logger.exception("Article writing failed: %s. Continuing candidates.", candidate.title)
+            return False
+        url = await self.publish(recommendation, day, report)
+        report.selected.append(recommendation)
+        report.published.append(url)
+        report.columns[category].published.append(EditionItem(title=candidate.title, url=url))
+        counts[category] += 1
+        entry = next((entry for entry in entries if entry.candidate.id == candidate.id), None)
+        if entry is not None:
+            self.mark_selected(entry)
+        return True
 
     @DBOS.step(name="ResearchWorkflows.read_preferences")
     @trace_call("step", "read_preferences")
@@ -415,10 +476,15 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             candidate.title, candidate.demo,
             extra={"details": {'candidate': candidate.id}},
         )
-        prepared = primary_candidate(candidate)
-        if prepared is None:
-            raise ValueError(f"OpenReview excluded; no independent source link: {candidate.title}")
-        evidence = await self.services.evidence.read(prepared)
+        prepared = primary_candidate(candidate, allow_title_lookup=True)
+        try:
+            if prepared is None:
+                raise ValueError("Independent primary source or a usable title required")
+            evidence = await self.services.evidence.read(prepared)
+        except Exception as error:
+            evidence = PaperEvidence(primary_source=False, full_text=False, text="", source_url="",
+                                     failure=f"{type(error).__name__}: {error}",
+                                     process=getattr(error, "process", None))
         self.logger.info(
             'Evidence read: title=%r primary=%s full_text=%s characters=%d retrieval_failure=%s.',
             candidate.title, evidence.primary_source,
@@ -469,14 +535,16 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
         Returns:
             Existing destination identity or None.
         """
-        key = f"recommendation:{candidate_identity(candidate)}"
-        previous = self.index.get(key)
-        if previous is not None:
-            self.logger.info(
-                'Previously published candidate found in local index.',
-                extra={"details": {'candidate': candidate.id}},
-            )
-            return previous["page_id"]
+        identity = candidate_identity(candidate)
+        url_identity = candidate_identity(candidate.model_copy(update={"doi": ""})) if candidate.doi else identity
+        for source in dict.fromkeys((identity, url_identity)):
+            previous = self.index.get(f"recommendation:{source}")
+            if previous is not None:
+                self.logger.info(
+                    'Previously published candidate found in local index.',
+                    extra={"details": {'candidate': candidate.id}},
+                )
+                return previous["page_id"]
         url = self.services.feed.find_existing(candidate)
         self.logger.info(
             'Historical Feed lookup completed: duplicate=%s.',
@@ -487,21 +555,46 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
 
     @DBOS.step(name="ResearchWorkflows.prepare_article")
     @trace_call("step", "prepare_article")
-    async def prepare_article(self, recommendation: Recommendation):
-        evidence = await self.services.evidence.read(recommendation.candidate, for_writing=True)
+    async def prepare_article(self, recommendation: Recommendation) -> PaperEvidence:
+        original = recommendation.evidence
+        try:
+            evidence = await self.services.evidence.read(recommendation.candidate, for_writing=True)
+        except Exception as error:
+            return original.model_copy(update={"limitations": [*original.limitations,
+                                        f"Expanded source reading failed ({type(error).__name__})."]})
         if not evidence.primary_source or not evidence.text.strip():
-            raise ValueError("Primary material unavailable for article writing")
-        return evidence
+            return original.model_copy(update={"limitations": [*original.limitations,
+                                    evidence.failure or "Expanded reading supplied no accessible primary material."]})
+        if original.full_text and not evidence.full_text:
+            return original
+        if getattr(original, "evidence_depth", None) == "substantive" and not (
+            evidence.full_text or getattr(evidence, "evidence_depth", None) == "substantive"
+        ):
+            return original
+        if recommendation.assessment.category == "Exceptional Event" and evidence.source_url != original.source_url:
+            return original
+        return evidence.model_copy(update={"resolved_source": (
+            getattr(original, "resolved_source", None) or getattr(evidence, "resolved_source", None)
+        )})
 
     @DBOS.step(name="ResearchWorkflows.write_feed")
     @trace_call("step", "write_feed")
     async def write_feed(self, recommendation: Recommendation):
         from assistant.components.execution.writer.models import WritingRequest
-        return await self.services.writer.write(WritingRequest(
+        assessment = recommendation.assessment
+        requirements = f"{COLUMN_PURPOSES[assessment.category]}\n\n{assessment.reason}"
+        if question := getattr(assessment, "research_question", ""):
+            requirements += f"\n\nAddress this research question. {question}"
+        request = WritingRequest(
             title=recommendation.candidate.title, format="feed",
-            requirements=recommendation.assessment.reason,
+            requirements=requirements,
             materials=recommendation.model_dump(exclude={"manuscript": True, "evidence": {"process"}}),
-            full_text_verified=recommendation.evidence.full_text))
+            full_text_verified=recommendation.evidence.full_text,
+        )
+        try:
+            return await self.services.writer.write(request)
+        except Exception as error:
+            return f"{type(error).__name__}: {error}"
 
     @DBOS.step(name="ResearchWorkflows.publish")
     @trace_call("step", "publish")
@@ -547,7 +640,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
 
     @DBOS.step(name="ResearchWorkflows.save_report")
     @trace_call("step", "save_report")
-    async def save_report(self, day: str, report: RecommendationRun) -> None:
+    async def save_report(self, day: str, report: RecommendationRun) -> dict:
         """Persist current report as a DBOS event and a readable local file.
 
         Args:
@@ -555,6 +648,25 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             report: Current actual publication and exclusion outcomes.
         """
         await self._record_report(day, report)
+        initial = getattr(report.discovery, "column_reports", {})
+        refill = getattr(report.supplemental_discovery, "column_reports", {})
+        return {
+            "edition_columns": {
+                column: {
+                    **coverage.model_dump(),
+                    "initial": initial[column].model_dump() if column in initial else None,
+                    "refill": refill[column].model_dump() if column in refill else None,
+                }
+                for column, coverage in report.columns.items()
+            },
+            "selected_count": len(report.selected),
+            "published_count": len(report.published),
+            "target_count": self.settings.minimum_count,
+            "reading_attempts": report.reading_attempts,
+            "active_topics": self._active_topics(report),
+            "source_failures": report.source_failures,
+            "demo": report.demo,
+        }
 
     async def _record_report(self, day: str, report: RecommendationRun, *, record_event: bool = True) -> None:
         """Write a report from a checkpoint or incomplete publication step.

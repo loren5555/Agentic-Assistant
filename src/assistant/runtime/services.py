@@ -5,6 +5,7 @@ from pathlib import Path
 
 from assistant.config import AssistantConfig
 from assistant.runtime.records import digest
+from logger import get_logger
 from plugins import get_plugin
 
 from assistant.components.coordination.brainstorm.protocol import BrainstormProtocol, ResearchLibraryProtocol
@@ -287,14 +288,24 @@ class Services:
     # Autonomous newspaper capabilities.
 
     def collector(self, mode: str):
-        """Select the weekly agent or lightweight daily source-tool implementation."""
+        """Bind the Collector to the configured weekly or daily discovery strategy."""
         policy = self.config.runtime.recommendations.collector
         name = policy.deep_provider if mode == "deep" else policy.light_provider
         plugin = get_plugin("recommendations.collector", name)
         options = self.config.provider_options.get(name, {})
         source_options = self.config.provider_options.get("arxiv", {})
         if name == "local":
-            return plugin.Collector(options, source_options, aminer_api_key=self.aminer_api_key)
+            web_collector = None
+            web_error = ""
+            if "codex" in self.config.provider_options:
+                try:
+                    web = get_plugin("recommendations.collector", "codex")
+                    web_collector = web.Collector(self.config.provider_options["codex"], source_options)
+                except (ImportError, ValueError) as error:
+                    web_error = f"Codex web collection could not be configured ({type(error).__name__})."
+                    get_logger("runtime.services").warning(web_error)
+            return plugin.Collector(options, source_options, aminer_api_key=self.aminer_api_key,
+                                    web_collector=web_collector, web_error=web_error)
         return plugin.Collector(options, source_options)
 
     @cached_property

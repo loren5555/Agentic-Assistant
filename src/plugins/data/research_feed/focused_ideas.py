@@ -85,6 +85,34 @@ class FocusedIdeas:
                 ensure_checkbox(client, self.data_source_id, WATCH)
                 ensure_rich_text(client, self.data_source_id, PUBLIC_TOPIC)
 
+    def list_public_topics(self) -> list[str]:
+        """Read the explicit search phrases on recent active watches."""
+        if not self.data_source_id:
+            return []
+        with Client(auth=self.token) as client:
+            fields = client.data_sources.retrieve(data_source_id=self.data_source_id)["properties"]
+            if (fields.get(WATCH, {}).get("type") != "checkbox"
+                    or fields.get(PUBLIC_TOPIC, {}).get("type") != "rich_text"):
+                return []
+            batch = client.data_sources.query(
+                data_source_id=self.data_source_id, page_size=25, result_type="page",
+                filter={"and": [
+                    {"property": WATCH, "checkbox": {"equals": True}},
+                    {"property": PUBLIC_TOPIC, "rich_text": {"is_not_empty": True}},
+                ]},
+                sorts=[{"timestamp": "last_edited_time", "direction": "descending"}],
+            )
+        topics = []
+        for page in batch["results"]:
+            if not is_active(page, active_states=FOCUSED_ACTIVE_STATES):
+                continue
+            topic = public_search_phrase(plain_text(page["properties"].get(PUBLIC_TOPIC, {})))
+            if topic and topic not in topics:
+                topics.append(topic)
+            if len(topics) == MAX_FOCUSED_TOPICS:
+                break
+        return topics
+
     def list_watched_ideas(self) -> tuple[list[FocusedIdeaContext], bool]:
         """Read a bounded research record for each eligible watch."""
         if not self.data_source_id:

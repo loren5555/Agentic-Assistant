@@ -430,14 +430,22 @@ columns were removed from the live Papers library in the earlier cleanup.
 The current system assumes published output databases are not independently deleted
 or moved. It does not automatically reconcile missing output pages.
 
-## Research newspaper: coverage-driven collection and selected recommendations
+## Research newspaper: four columns, one Collector
 
-Collector plans acquisition from interests, current Pool stock and a rolling 90-day
-breadth-by-publication-age table. Weekly Codex exploration uses public web search and
-read-only arXiv source tools, saving concrete directions for six daily local API scans.
-Recommender reads shortlisted independent primary evidence, then publishes only
-qualified selections directly to Research Feed. Optional likes personalize the newspaper;
-only explicit Follow Up requests enter the proposal/Workbench path.
+Collector searches for four kinds of material: something useful to learn, recent research,
+evidence that advances ongoing work, and public developments worth noticing. It uses
+scholarly sources and Codex web research where each is useful. Discoveries share one Pool
+and keep their suggested column, sources and reason for interest.
+
+Recommender checks material within each column. Promising titles can be resolved to a
+primary source before a missing date or excerpt disqualifies them. The edition first aims
+for one verified publication per column. Collector can make one targeted follow-up pass
+for gaps. Other qualified articles can fill the remaining slots up to the daily target
+of five and maximum of ten by default. Writer turns selected evidence into a tutorial,
+research brief, deep read or event note. Research Feed records the published articles.
+
+Optional likes personalize the newspaper. Explicit Follow Up requests enter the proposal
+and Workbench path.
 
 ```bash
 # Start serve first, then submit from another terminal.
@@ -446,11 +454,12 @@ uv run python -m assistant run recommend-papers-light --detach
 uv run python -m assistant status WORKFLOW_ID --result
 ```
 
-Sunday 07:00 deep and Monday-Saturday 07:00 light schedules collect before selecting
-one shared daily edition. Successful collection is reused within its ISO week/day.
-Quality remains a gate; the default five-item edition is a maximum, not a quota.
-Discovery Pool remains a Chinese quick-skim cache; selected Feed reports stay English.
-Existing discussion metadata preserves reviewer/author roles and source limitations when supplied.
+Sunday 07:00 deep and Monday-Saturday 07:00 light schedules gather candidates for one
+shared daily edition. Successful initial collections are reused within their ISO week
+or day. In execution history, open **收集研究候选** and the edition report to inspect
+what each column searched for, its candidates, follow-up searches and actual publications.
+Discovery Pool supports a quick skim in Chinese. Published Feed reports are in English.
+See the [column criteria and sources](docs/research-collection.md).
 
 ### Follow an Idea for focused paper leads
 

@@ -1,9 +1,22 @@
 # Coverage-driven research collection
 
-The newspaper collects before editing. Collector reads interests, publication coverage,
-current Pool stock and reusable queries, calls source tools, and returns discoveries.
-Recommender then ranks, reads, assesses and publishes qualified selections. Workbench
-approval remains separate from this autonomous newspaper.
+The newspaper collects before editing. One Collector searches for four kinds of material.
+It reads interests, publication coverage, current Pool stock and reusable queries.
+The Pool keeps one record per discovery and retains why it may suit a column.
+Recommender uses the reading evidence to select articles by column. Writer prepares
+each article for the Research Feed. Explicit Workbench follow-up remains a separate task.
+
+| Column | Reader's question | Where Collector looks |
+| --- | --- | --- |
+| Understanding Daily | What useful principle, theory or technique can I learn today? | Codex searches tutorials, original explanations, practical accounts and foundational papers. |
+| Frontier Radar | What recent work changes what I know about a research direction? | arXiv and AMiner supply scholarly leads. The publication date is checked against the configured recent window. |
+| Mainline Deep Read | Which source helps answer a question I am working on? | Query scholarly sources using public research topics and interests. Read the primary methods, derivations or results relevant to the question. |
+| Exceptional Event | What noteworthy development should I know about? | Codex searches the public web for new models, releases, demonstrations and other developments. Original announcements or project material provide evidence. |
+
+A promising title can lead to a DOI, author page or other primary source. The reading
+evidence records identity, attributable dates and how much was accessible. Date evidence
+helps place work in Frontier Radar. Substantive original sections can support a Mainline
+Deep Read when they answer its question. An article describes its actual reading scope.
 
 See the [business information-flow diagram](../information-flow.drawio),
 [newspaper sequence](newspaper-sequence.md), and [local service sequence](service-sequences.md).
@@ -37,9 +50,8 @@ runtime:
 ```
 
 They enqueue the same serial business dispatch, with different collection modes.
-Sunday runs deep acquisition; Monday-Saturday run local acquisition. Both workflows
-await collection before selecting the day's newspaper. There is no timing race between
-an independently scheduled collection and publication command.
+Sunday runs deep acquisition. Monday-Saturday use the lighter daily collection.
+Both wait for acquisition before selecting the day's newspaper.
 
 Serve remains foreground for IDE debugging. The optional systemd user service can
 supervise it without changing workflow code; see [local operation](local-service.md).
@@ -55,10 +67,11 @@ pagination have enforced limits. Native Codex web search is bounded by the sessi
 expiration and the prompt's budget; its exact number of web calls is not a hard host
 counter. Runtime telemetry records actual tool activity and usage.
 
-**Light** does not call Codex or another model for acquisition. It prioritizes the saved
-weekly queries using current coverage gaps and stock, then calls arXiv; when an AMiner key is configured, it also obtains AMiner recommendations.
-When a weekly plan is unavailable, topic-based bootstrap queries are used and identified
-in their reason. This is a cheap source refresh, not a second autonomous research agent.
+**Light** prioritizes the daily columns using current coverage and Pool stock. arXiv and
+optional AMiner provide bounded scholarly queries. Codex handles open-ended discovery
+for Understanding Daily and Exceptional Event. Saved weekly directions and relevant
+public topics can guide scholarly queries. The execution report records the sources and
+queries that were used.
 
 A successful deep batch is checkpointed by ISO week, and a light batch by day. Weekly
 identity does not vary with a changed preference or prompt, so repeated submissions
@@ -98,12 +111,13 @@ publication dates remain outside this table. Old existing editions lack these ne
 snapshots, so the table warms up from newly confirmed publications rather than inventing
 historical ages. Retrying publication does not count twice.
 
-Collector priorities subtract available stock from coverage deficits; weekly model
-context contains a bounded stock sample plus counts for the full Pool. Editorial
-reading interleaves ranked candidates across the table. Quality assessment still gates
-publication, and fewer than five recommendations, including zero, remains valid. There
-is no seven-day global cutoff. Frontier Radar has its own configurable 90-day window;
-older useful work can appear in other editorial categories.
+Collector priorities account for available stock and recent coverage. Editorial reading
+shares its budget across columns. The edition first seeks one qualified article per
+column, then can ask Collector for one targeted pass on missing columns. Remaining
+qualified articles can fill the daily target of five and maximum of ten by default.
+If a column has no publishable candidate, the execution report shows the coverage gap
+and any retrieval failures. Frontier Radar has its own configurable 90-day window.
+Older useful work can appear in the other columns when it serves their purpose.
 
 Relevant settings:
 
@@ -140,11 +154,10 @@ source configuration is required. Cached entries can be read using a verified in
 DOI or primary-source link; entries with only OpenReview links are skipped. Historical
 source identity and stored discussion metadata remain intact.
 
-Weekly acquisition uses public web search and read-only arXiv source tools. Daily local
-acquisition uses arXiv and optional AMiner recommendations. The configured evidence
-reader opens independent primary sources and reports the material it actually accessed.
-Selected excerpts and a synopsis do not establish verified full-text retrieval. Source
-access failures and coverage limitations remain visible in the result.
+Weekly acquisition uses public web search and read-only arXiv source tools. Daily
+acquisition combines arXiv, optional AMiner and bounded Codex web research for the
+requested columns. The configured evidence reader opens independent primary sources
+and reports the materials it accessed, along with source failures and gaps.
 
 ### Recommendation Tags
 

@@ -1,7 +1,35 @@
 """Balance a curated newspaper across familiar and exploratory disciplines."""
 
 import random
+from collections import deque
+from assistant.components.recommendations.categories import RecommendationCategory
 from assistant.components.recommendations.discovery.models import BREADTHS, PaperCandidate
+
+
+COLUMN_PURPOSES = {
+    "Understanding Daily": "Teach a useful principle, theory, or technique. Explain how it works and use a concrete worked example or a practice lesson with conditions for use.",
+    "Mainline Deep Read": "Start from a concrete current research question. Explain what the original method, derivation, or results contribute to it, including applicable assumptions or limits. State the actual reading scope.",
+    "Frontier Radar": "Explain the credible new research signal and why it merits attention. Give the verified original date and distinguish observed support from source claims.",
+    "Exceptional Event": "Explain the noteworthy public development, what the official record genuinely demonstrates, and why it merits attention. Attribute the available evidence to its original source.",
+}
+
+
+def column_order(candidates: list[PaperCandidate], columns: list[RecommendationCategory]) -> list[PaperCandidate]:
+    """Give each hinted column a turn while retaining the prior ordering within it."""
+    queues = [deque(c for c in candidates if column in getattr(c, "column_hints", []))
+              for column in columns]
+    queues.append(deque(c for c in candidates if not set(columns).intersection(getattr(c, "column_hints", []))))
+    ordered = []
+    used = set()
+    while any(queues):
+        for queue in queues:
+            while queue and queue[0].id in used:
+                queue.popleft()
+            if queue:
+                candidate = queue.popleft()
+                ordered.append(candidate)
+                used.add(candidate.id)
+    return ordered
 
 
 def exploration_order(candidates: list[PaperCandidate], counts: dict[str, int],

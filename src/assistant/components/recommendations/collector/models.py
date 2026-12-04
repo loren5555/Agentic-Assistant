@@ -2,6 +2,7 @@
 
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
+from assistant.components.recommendations.categories import CATEGORIES, RecommendationCategory
 from assistant.components.recommendations.discovery.models import (
     DiscoveryResult,
     PaperCandidate,
@@ -48,6 +49,11 @@ class CollectionRequest(BaseModel):
     directions: list[SearchDirection] = Field(default_factory=list)
     max_queries: int = 6
     max_candidates: int = 40
+    columns: list[RecommendationCategory] = Field(default_factory=lambda: list(CATEGORIES))
+    targeted: bool = False
+    active_topics: list[str] = Field(default_factory=list)
+    focus_note: str = ""
+    frontier_days: int = 90
 
 
 class CollectionResult(BaseModel):

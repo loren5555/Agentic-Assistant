@@ -44,9 +44,10 @@ The introduction belongs at the start of manuscript `content`; catalog `summary`
 quick browsing separately.
 
 Recommendation helpers share [quality](recommendation-quality.md) and
-[Chinese Pool language](pool-language.md) guidance. Deterministic local collection does
-not invoke a model. Pure tag/field policies and preference review use their own focused
-guidance. Existing personal Organizer and Proposer notebooks remain scoped to those roles;
+[Chinese Pool language](pool-language.md) guidance. Collector uses scholarly search
+tools alongside Codex for open-ended learning topics and public events. Tag and field
+policies and preference review use their own focused guidance. Organizer and Proposer
+use their respective personal notebooks;
 current explicit requirements take priority. Editing these files does not rewrite notebooks,
 old outputs or saved DBOS results. Existing agents may retain loaded instructions until
 normal service restart; completed durable steps continue to reuse checkpointed results.
@@ -55,11 +56,11 @@ The legacy Briefer and its DBOS step names remain available for historical repla
 source archival uses Curator → Writer → Publisher. Historical model classes and stored
 research data are retained.
 
-Short Feed introductions can use partial primary evidence in eligible categories. Publication
-still requires accessible primary excerpts, a qualified assessment and a ready manuscript.
-Mainline Deep Read still requires independently verified complete text; the current Codex
-evidence reader returns selected excerpts and forces `full_text=false`. A useful short lead
-does not bypass this gate. Newest-item categories retain their date requirements.
+Feed publication requires accessible primary evidence, a qualified assessment and a ready
+manuscript. Mainline Deep Read answers a concrete current question using substantive original
+material, with the reading scope stated. Frontier Radar uses an attributable original date
+within its recency window. Exceptional Event describes what the primary announcement or
+demonstration supports. Understanding Daily explains a useful concept with a concrete example.
 
 ## Discussion numbers
 

@@ -31,7 +31,7 @@ STEPS = {
     "write_manuscript": ("准备归档成稿", "Writer"),
     "write_result": ("撰写任务报告", "Writer"),
     "write_feed": ("撰写推荐文章", "Writer"),
-    "prepare_article": ("准备论文写作证据", "Evidence Reader"),
+    "prepare_article": ("准备推荐文章的写作证据", "Evidence Reader"),
     "compose_task": ("根据反馈整理当前任务", "Reconciler"),
     "publish_manuscript": ("编辑并归档成稿", "Publisher"),
     "brief_source": ("摘要来源材料", "Source Briefer"),
@@ -58,6 +58,7 @@ STEPS = {
     "refresh_pool": ("更新发现池", "Discovery Pool"), "rank": ("选择精读候选", "Recommender"),
     "read": ("阅读研究证据", "Evidence Reader"), "assess": ("评估推荐价值", "Recommender"),
     "publish": ("发布每日推荐", "Research Feed"), "save_directions": ("保存后续检索方向", "Collector"),
+    "save_report": ("汇总每日推荐四栏工作", "Recommender"),
     "read_focused_ideas": ("读取正在跟踪的 Idea", "Notion Ideas"),
     "plan_focused_queries": ("整理 Idea 的检索主题", "Recommender"),
     "search_focused_group": ("检索 Idea 的相关论文", "AMiner / arXiv"),
@@ -483,7 +484,8 @@ def activity(metadata, workflow_id):
         rows = db.execute(f"""{FAMILY}
           SELECT o.rowid AS cursor, o.*, w.name AS workflow_name FROM operation_outputs o JOIN family f ON f.id=o.workflow_uuid
           JOIN workflow_status w ON w.workflow_uuid=f.id
-          WHERE o.function_name IN ({marks}) ORDER BY o.started_at_epoch_ms,o.rowid LIMIT 121""",
+          WHERE o.function_name IN ({marks})
+          ORDER BY (o.function_name <> 'ResearchWorkflows.save_report'), o.started_at_epoch_ms, o.rowid LIMIT 121""",
                           [workflow_id,*operations]).fetchall()
         calls_by_step = {}
         checkpoint_keys = set()
@@ -548,9 +550,11 @@ def activity(metadata, workflow_id):
             steps.append({"workflow": owner, "number": number, "action": title, "module": module,
                           "subject": item or source, "time": fresh[0]["time"], "checkpoint": checkpoint,
                           "calls": fresh, "call": None, "result": output, "error": errors, "events": [], "report": work})
-        steps.sort(key=lambda step: (step["time"] or 0, step["number"]))
         more_steps = len(rows) > 120 or len(captured) > 360 or len(steps) > 120
-        steps = steps[:120]
+        # Keep the edition report visible when many candidates produce more than 120 checkpoints.
+        summary_label = STEPS["save_report"][0]
+        steps.sort(key=lambda step: (step["action"] != summary_label, step["time"] or 0, step["number"]))
+        steps = sorted(steps[:120], key=lambda step: (step["time"] or 0, step["number"]))
         step_tree = business_step_tree(db, workflow_id, steps)
     args = workflow_args(row["inputs"], row["serialization"])
     subject = next((clean(values(a).get("title")) for a in args if clean(values(a).get("title"))), "")

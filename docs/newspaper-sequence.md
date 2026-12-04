@@ -8,11 +8,12 @@ sequenceDiagram
     participant Daily as Daily Newspaper Workflow
     participant State as Local Checkpoints and Coverage
     participant Collector
-    participant Codex as Weekly Codex Harness
-    participant Local as Daily Local Collector
+    participant Codex as Codex Web Research
+    participant Local as Scholarly Source Tools
     participant Sources as arXiv, optional AMiner and Public Web
     participant Pool as Discovery Pool
     participant Editor as Recommender
+    participant Writer
     participant Feed as Research Feed
     participant Focus as Focused Papers Workflow
     participant Ideas as Notion Ideas
@@ -34,7 +35,7 @@ sequenceDiagram
     else Acquisition needed
         Daily->>Pool: Read available candidate stock
         Daily->>State: Read interests, saved directions and 90-day coverage
-        Daily->>Collector: Supply bounded coverage-aware brief
+        Daily->>Collector: Supply the four column briefs
         alt Deep mode
             Collector->>Codex: Delegate adaptive acquisition
             loop Within time and source-tool budgets
@@ -44,13 +45,19 @@ sequenceDiagram
             Codex-->>Collector: Candidates, limitations and reusable directions
             Collector->>State: Save weekly directions and result
         else Light mode
-            Collector->>Local: Prioritize saved queries using gaps and stock
+            Collector->>Local: Seek frontier and mainline work using gaps and stock
             loop Within query and pagination budgets
                 Local->>Sources: Search arXiv; optional AMiner recommendations
                 Sources-->>Local: Metadata or explicit source failure
             end
             Local-->>Collector: Candidates and retrieval limits
-            Collector->>State: Save daily collection result
+            opt Open-ended columns need discoveries
+                Collector->>Codex: Find useful learning material and noteworthy public events
+                Codex->>Sources: Search the public web
+                Sources-->>Codex: Sources and findings
+                Codex-->>Collector: Learning and event leads
+            end
+            Collector->>State: Save daily collection by column
         end
         opt API discoveries need Chinese display text
             Collector->>Editor: Prepare Pool titles and summaries
@@ -68,14 +75,20 @@ sequenceDiagram
         Daily->>Pool: Read current eligible entries
         Pool-->>Editor: Available candidates
         Editor->>State: Read soft breadth-by-age coverage targets
-        Editor->>Sources: Read shortlisted independent primary sources
+        Editor->>Sources: Resolve promising titles and read primary material
         Sources-->>Editor: Source excerpts, synopsis, provenance and access limits
         Note over Editor,Sources: Primary-source reading uses its configured provider
-        Editor->>Editor: Assess relevance, evidence and reading value
-        Editor->>Feed: Publish only qualified selections
+        Editor->>Editor: Assess evidence and reading value within each column
+        opt A column needs qualified material
+            Editor->>Collector: Request one targeted pass for missing columns
+            Collector-->>Editor: New candidates and source results
+        end
+        Editor->>Writer: Supply verified materials and column purpose
+        Writer-->>Editor: Publication drafts
+        Editor->>Feed: Publish qualified articles, prioritizing one per column
         Feed-->>State: Record confirmed publication and age-at-recommendation
         Editor->>Pool: Mark confirmed selections
-        Editor->>State: Save report, evidence and discussion snapshots
+        Editor->>State: Save coverage, evidence, confirmed articles and gaps
     end
     Daily-->>Dispatch: Broad edition result or error
     opt Live recommendation providers

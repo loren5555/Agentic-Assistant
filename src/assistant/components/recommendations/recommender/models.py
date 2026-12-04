@@ -10,21 +10,12 @@ Responsibility:
 
 from assistant.components.recommendations.discovery.models import DiscoveryResult, PaperCandidate
 from assistant.components.recommendations.evidence_reader.models import PaperEvidence
-from typing import Literal
+from assistant.components.recommendations.categories import CATEGORIES as CATEGORIES
+from assistant.components.recommendations.categories import RecommendationCategory as RecommendationCategory
 from assistant.components.execution.writer.models import Manuscript
 from assistant.components.recommendations.tags import DirectionTag
 from pydantic import BaseModel, Field
 from assistant.runtime.records import ExecutionProcess
-
-
-RecommendationCategory = Literal[
-    "Understanding Daily", "Mainline Deep Read", "Frontier Radar", "Exceptional Event"
-]
-
-
-CATEGORIES: tuple[RecommendationCategory, ...] = (
-    "Understanding Daily", "Mainline Deep Read", "Frontier Radar", "Exceptional Event"
-)
 
 
 class RecommendationAssessment(BaseModel):
@@ -37,6 +28,8 @@ class RecommendationAssessment(BaseModel):
         author_claims: Claims attributed to the source authors.
         experimental_support: Experiments actually described in the evidence.
         agent_inference: Agent interpretation, clearly distinct from evidence.
+        research_question: Current question that the Mainline evidence addresses.
+        official_source_url: Original record that substantiates an Exceptional Event.
     """
 
     qualified: bool
@@ -51,6 +44,8 @@ class RecommendationAssessment(BaseModel):
     review_consensus: str = ""
     author_response: str = ""
     unresolved_review_issues: list[str] = Field(default_factory=list)
+    research_question: str = ""
+    official_source_url: str = ""
 
 
 class Recommendation(BaseModel):
@@ -61,6 +56,23 @@ class Recommendation(BaseModel):
     assessment: RecommendationAssessment
     day: str = ""
     manuscript: Manuscript | None = None
+
+
+class EditionItem(BaseModel):
+    """Keep a titled editorial outcome with its supporting source or Feed URL."""
+
+    title: str
+    url: str = ""
+    detail: str = ""
+
+
+class ColumnEditionReport(BaseModel):
+    """Track editorial coverage independently of discovery provenance."""
+
+    rejected: list[EditionItem] = Field(default_factory=list)
+    qualified: list[EditionItem] = Field(default_factory=list)
+    published: list[EditionItem] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
 
 
 class RecommendationRun(BaseModel):
@@ -76,6 +88,9 @@ class RecommendationRun(BaseModel):
         source_failures: Retrieval failures.
         published: Verified URLs, empty for demo runs.
         pending_recovery: Failed writes still awaiting retry.
+        supplemental_discovery: The single targeted refill, when requested.
+        columns: Coverage and publishing outcomes for each editorial column.
+        reading_attempts: Candidates read against the configured limit.
     """
 
     demo: bool = False
@@ -88,6 +103,9 @@ class RecommendationRun(BaseModel):
     source_failures: dict[str, str] = Field(default_factory=dict)
     published: list[str] = Field(default_factory=list)
     pending_recovery: dict[str, str] = Field(default_factory=dict)
+    supplemental_discovery: DiscoveryResult | None = None
+    columns: dict[RecommendationCategory, ColumnEditionReport] = Field(default_factory=dict)
+    reading_attempts: int = 0
 
 
 class RankedCandidates(BaseModel):

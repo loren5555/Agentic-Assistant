@@ -11,6 +11,7 @@ Responsibility:
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
+from assistant.components.recommendations.categories import RecommendationCategory
 from assistant.runtime.records import ExecutionProcess
 
 
@@ -85,6 +86,20 @@ class PaperCandidate(BaseModel):
     topics: list[str] = Field(default_factory=list)
     discovery_sources: list[str] = Field(default_factory=list)
     openreview_forum: str = ""
+    column_hints: SkipJsonSchema[list[RecommendationCategory]] = Field(default_factory=list)
+
+
+class ColumnCollectionReport(BaseModel):
+    """Record a column's searches and attributable finds before Pool preparation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    channels: list[str] = Field(default_factory=list)
+    queries: list[str] = Field(default_factory=list)
+    found: int = 0
+    candidate_titles: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    failures: list[str] = Field(default_factory=list)
 
 
 class DiscoveryResult(BaseModel):
@@ -102,3 +117,5 @@ class DiscoveryResult(BaseModel):
     notes: list[str]
     process: SkipJsonSchema[ExecutionProcess | None] = None
     source_failures: SkipJsonSchema[dict[str, str]] = Field(default_factory=dict)
+    column_reports: SkipJsonSchema[dict[RecommendationCategory, ColumnCollectionReport]] = Field(default_factory=dict)
+    active_topics: SkipJsonSchema[list[str]] = Field(default_factory=list)

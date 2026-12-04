@@ -6,9 +6,11 @@ Source failures stay visible; the editorial workflow may still use existing stoc
 """
 
 import json
+from shlex import join as join_query
 from collections import Counter
 
 from dbos import DBOS
+from assistant.components.recommendations.categories import CATEGORIES
 from assistant.components.recommendations.collector.models import (
     CollectionRequest,
     CollectionResult,
@@ -18,12 +20,14 @@ from assistant.components.recommendations.collector.policy import (
     coverage_table,
     age_bucket,
 )
+from assistant.components.recommendations.discovery.models import ColumnCollectionReport, DiscoveryResult
+from assistant.components.recommendations.focused_queries import focused_queries
 from logger import trace_call
 
 
 @DBOS.step(name="ResearchWorkflows.collection_brief")
 @trace_call("step", "prepare_collection")
-def collection_brief(self, day, mode, interests):
+def collection_brief(self, day, mode, interests, columns=None):
     """Read stock and coverage before any source query decides what to acquire."""
     self.logger.info(
         "Preparing collection: mode=%s interests=%d.", mode, len(interests)
@@ -52,6 +56,17 @@ def collection_brief(self, day, mode, interests):
         if plan_path.exists()
         else []
     )
+    requested_columns = list(CATEGORIES) if columns is None else list(dict.fromkeys(columns))
+    active_topics = []
+    focus_note = ""
+    if "Mainline Deep Read" in requested_columns:
+        try:
+            ideas = getattr(self.services, "focused_ideas", None)
+            if ideas is not None:
+                active_topics = ideas.list_public_topics()
+        except Exception as error:
+            focus_note = f"Could not read public topics for watched Ideas ({type(error).__name__}); using recommendation interests."
+            self.logger.warning(focus_note)
     self.logger.info(
         "Collection brief ready: pool=%d coverage_cells=%d saved_directions=%d.",
         len(entries),
@@ -67,6 +82,11 @@ def collection_brief(self, day, mode, interests):
         directions=directions,
         max_queries=policy.max_queries,
         max_candidates=policy.max_candidates,
+        columns=requested_columns,
+        targeted=columns is not None,
+        active_topics=active_topics,
+        focus_note=focus_note,
+        frontier_days=policy.frontier_days,
     )
 
 
@@ -75,7 +95,26 @@ def collection_brief(self, day, mode, interests):
 async def collect(self, request: CollectionRequest) -> CollectionResult:
     """Checkpoint the whole acquisition, including Codex telemetry and source limits."""
     self.logger.info("Research collection started: mode=%s.", request.mode)
-    result = await self.services.collector(request.mode).collect(request)
+    try:
+        if ("Mainline Deep Read" in getattr(request, "columns", CATEGORIES)
+                and not getattr(request, "active_topics", [])):
+            request = await prepare_active_focus(self, request)
+        result = await self.services.collector(request.mode).collect(request)
+    except Exception as error:
+        if not getattr(request, "targeted", False):
+            raise
+        detail = f"Collector refill failed ({type(error).__name__}): {error}"
+        self.logger.exception("Targeted collection failed; retaining the current edition candidates.")
+        failures = {"collector": detail}
+        result = CollectionResult(
+            mode=request.mode, directions=[], failures=failures,
+            discovery=DiscoveryResult(
+                candidates=[], notes=[detail], source_failures=failures,
+                process=getattr(error, "process", None),
+                column_reports={column: ColumnCollectionReport(failures=[detail]) for column in request.columns},
+            ),
+        )
+    result.discovery.active_topics = list(getattr(request, "active_topics", []))
     self.logger.info(
         "Research collection completed: mode=%s candidates=%d failures=%d.",
         request.mode,
@@ -83,6 +122,33 @@ async def collect(self, request: CollectionRequest) -> CollectionResult:
         len(result.failures),
     )
     return result
+
+
+async def prepare_active_focus(self, request: CollectionRequest) -> CollectionRequest:
+    """Reuse focused planning and give public sources only the vetted search terms."""
+    note = getattr(request, "focus_note", "")
+    topics = []
+    try:
+        ideas = getattr(self.services, "focused_ideas", None)
+        contexts, incomplete = ideas.list_watched_ideas() if ideas is not None else ([], False)
+        for context in contexts:
+            try:
+                plan = await self.services.recommender.plan_focused_search(context)
+                topics = [join_query(group) for group in focused_queries(context, plan.groups)]
+            except Exception as error:
+                incomplete = True
+                self.logger.warning("Mainline focused planning failed (%s).", type(error).__name__)
+                continue
+            if topics:
+                note = "Using public search terms derived from an active watched Idea."
+                break
+        if not topics and not note:
+            note = ("Active watch context or focus planning was incomplete; using recommendation interests."
+                    if incomplete else "No public terms available for an active watch; using recommendation interests.")
+    except Exception as error:
+        note = f"Active watch focus was unavailable ({type(error).__name__}); using recommendation interests."
+        self.logger.warning(note)
+    return request.model_copy(update={"active_topics": topics, "focus_note": note})
 
 
 @DBOS.step(name="ResearchWorkflows.pool_catalog")
@@ -121,15 +187,22 @@ async def prepare_pool_display(self, result: CollectionResult) -> CollectionResu
         return result
     catalog = self.pool_catalog()
     ready = []
-    timeouts = 0
+    timeouts = unlocalized = 0
     for candidate in pending:
         prepared, error = await self.prepare_candidate(candidate, catalog)
         if prepared is None:
             timeouts += error == "TimeoutError"
+            unlocalized += 1
+            ready.append(candidate)
             result.discovery.source_failures[f"display:{candidate.id}"] = f"{error}: {candidate.title}"
+            reports = getattr(result.discovery, "column_reports", {})
+            for column in getattr(candidate, "column_hints", []):
+                if column in reports:
+                    reports[column].failures.append(f"Pool preparation failed ({error}): {candidate.title}")
         else:
             ready.append(prepared)
-    summary = f"Pool preparation: discovered={len(pending)} prepared={len(ready)} timed_out={timeouts}."
+    summary = (f"Pool preparation: discovered={len(pending)} translated={len(ready) - unlocalized} "
+               f"original_metadata_retained={unlocalized} timed_out={timeouts}.")
     result.discovery.notes.append(summary)
     self.logger.info(summary)
     result.discovery.candidates = ready

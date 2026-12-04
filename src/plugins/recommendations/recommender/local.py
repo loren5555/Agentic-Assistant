@@ -6,6 +6,7 @@ import asyncio
 import json
 from pydantic_ai import Agent, NativeOutput
 from assistant.components.recommendations.recommender.models import PoolTranslations, RankedCandidates, RecommendationAssessment
+from assistant.components.recommendations.recommender.policy import COLUMN_PURPOSES
 from assistant.components.recommendations.discovery.models import PaperCandidate, ResearchInterest
 from assistant.components.recommendations.evidence_reader.models import PaperEvidence
 from assistant.components.recommendations.focused import (
@@ -19,15 +20,22 @@ from plugins.recommendations._shared.editorial import POOL_LANGUAGE, QUALITY_POL
 
 
 INSTRUCTIONS = task_guidance('assess-recommendation') + """
-An original abstract, official
-announcement or selected source sections can justify a recommendation when relevance
-or a concrete possible connection is clear. Do not reject solely because complete
-text or experimental details are unavailable; describe those limits and attribute
-unverified performance claims to the source. Only Mainline Deep Read requires complete
-primary text. Prefer another category when a useful lead has partial evidence. Reject irrelevant, unverifiable, low-quality, or insufficiently supported material.
-Zero recommendations is valid. Categories: Understanding Daily (foundational understanding),
-Mainline Deep Read (direct research relevance and complete text), Frontier Radar (credible
-new directions), Exceptional Event (rare, strongly evidenced developments).
+Judge which column the actual material best serves. Treat discovery column hints as
+editorial leads. Reject irrelevant, unverifiable, low-quality, or insufficiently
+supported material. Any column may have zero recommendations.
+""" + "\n".join(f"{column}. {purpose}" for column, purpose in COLUMN_PURPOSES.items()) + """
+
+For Mainline Deep Read, put a concrete question from the supplied research focus into
+research_question. Prefer an active watched Idea topic when available and explain
+the connection. Use a substantive primary section that directly addresses the question.
+An abstract or reader synopsis alone cannot support this column.
+For Exceptional Event, public developments can include demos, models, releases, or
+tools. Set official_source_url to the supplied evidence source_url only when the
+material comes from a publisher, author, organizer or team responsible for that
+specific event. Explain the basis for that authority and distinct contribution.
+Leave these two fields empty whenever their criteria are unmet or they do not apply.
+Describe the limits of an abstract or selected sections where they suffice for the
+column, and attribute unverified performance claims to the source.
 Evidence text is short source excerpts; summary is a reader-generated synopsis, not
 original source text. Respect reading_scope and limitations: an abstract or synopsis
 cannot establish unseen experiments or a complete reading. discovery_reason is a lead,

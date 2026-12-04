@@ -108,8 +108,11 @@ def _collection_brief(value, following):
         focus = [item("后续收集的具体检索方向未记录。")]
     else:
         focus = [_direction(direction) for direction in directions] or [item("后续收集未形成检索方向。")]
-    subject = _subject([_direction(direction) for direction in (directions or [])[:2]] or interests[:2])
+    columns = [item(column) for column in obj.get("columns", [])]
+    subject = (_subject(columns) if obj.get("targeted") else
+               _subject([_direction(direction) for direction in (directions or [])[:2]] or interests[:2]))
     return subject, report(f"为{mode}整理研究兴趣、已有检索方向和近期覆盖缺口。",
+                           section("本轮检索栏目", columns),
                            section("后续收集确定的检索方向", focus), section("本轮参考的研究兴趣", interests),
                            section("已有的检索方向", [_direction(d) for d in obj.get("directions", [])]),
                            section("近期覆盖缺口", priorities))
@@ -126,11 +129,49 @@ def _discovery(value, *, collected=False):
             by_source.setdefault(_source(source), []).append(titled(candidate))
     failures = {**(discovery.get("source_failures") or {}), **(obj.get("failures") or {})}
     failure_items = [item(_source(key.split(":", 1)[0]), detail=reason) for key, reason in failures.items()]
+    columns = discovery.get("column_reports") or {}
     return "", report(f"共保留 {len(candidates)} 项供后续筛选的检索候选。",
                       section("确定的检索方向", [_direction(d) for d in obj.get("directions", [])]),
-                      *(section(source, results) for source, results in by_source.items()),
+                      *(section(column, _column_collection(data, "检索")) for column, data in columns.items()),
+                      *(section(source, results) for source, results in by_source.items() if not columns),
                       section("来源错误", failure_items),
                       section("检索记录", [item(note) for note in discovery.get("notes", [])]))
+
+
+def _column_collection(value, stage):
+    details = values(value)
+    if not details:
+        return []
+    sources = "、".join(filter(None, (_source(source) for source in details.get("channels", []))))
+    entries = [item(f"{stage}找到 {details.get('found', 0)} 项候选。", detail=sources)]
+    entries.extend(item(query, detail=f"{stage}查询") for query in details.get("queries", []))
+    entries.extend(item(title, detail=f"{stage}发现") for title in details.get("candidate_titles", []))
+    entries.extend(item(note) for note in details.get("notes", []))
+    entries.extend(item(reason, detail=f"{stage}来源问题") for reason in details.get("failures", []))
+    return entries
+
+
+def _recommendation_edition(value):
+    edition = values(value)
+    selected, published = edition["selected_count"], edition["published_count"]
+    summary = f"读了 {edition['reading_attempts']} 项候选，入选 {selected} 项，发布 {published} 项。"
+    if edition.get("demo"):
+        summary += "本轮包含演示材料。"
+    if published < edition["target_count"] and not edition.get("demo"):
+        summary += f"本日目标为 {edition['target_count']} 项。"
+    columns = []
+    for column, data in edition["edition_columns"].items():
+        entries = [*_column_collection(data.get("initial"), "初次收集"),
+                   *_column_collection(data.get("refill"), "补采")]
+        for group, label in (("qualified", "合格"), ("published", "已发布"), ("rejected", "未通过")):
+            for result in data.get(group, []):
+                detail = " · ".join(filter(None, (label, clean(result.get("detail")))))
+                entries.append(titled(result, detail=detail))
+        entries.extend(item(note) for note in data.get("notes", []))
+        columns.append(section(column, entries))
+    failures = [item(reason, detail=_source(source)) for source, reason in edition.get("source_failures", {}).items()]
+    return "", report(summary, section("本轮主线研究重点", [item(topic) for topic in edition.get("active_topics", [])]),
+                      *columns, section("来源和制作问题", failures))
 
 
 def _idea_read(value, name):
@@ -257,9 +298,12 @@ def _paper_evidence(value):
     summary = "已取得论文原始材料。" if obj.get("primary_source") else "未取得可供核验的论文原始材料。"
     if obj.get("full_text"):
         summary += "阅读范围为全文。"
-    return "", report(summary, section("材料与范围", [item("打开读取的来源", url=obj.get("source_url"))
+    resolved = values(obj.get("resolved_source"))
+    date_record = item(resolved.get("published_date"), url=resolved.get("date_source_url"), detail=resolved.get("date_evidence"))
+    return clean(resolved.get("title")), report(summary, section("材料与范围", [item("打开读取的来源", url=obj.get("source_url"))
                                                    if obj.get("source_url") else item("来源未记录"),
                                                    item(obj.get("reading_scope")), item(obj.get("summary"))]),
+                      section("找到的日期依据", [date_record] if date_record["url"] and date_record["detail"] else []),
                       section("证据局限", [item(obj.get("failure")), *[item(note) for note in obj.get("limitations", [])]]))
 
 
@@ -288,6 +332,8 @@ def build_report(name, value, lines, errors, *, following=None, fallback_idea=No
         subject, work = "", report(summary)
     elif name == "save_focused_papers" and checkpoint == "saved":
         subject, work = _idea_edition(value)
+    elif name == "save_report" and "edition_columns" in values(value):
+        subject, work = _recommendation_edition(value)
     elif name in {"read", "read_focused_evidence", "prepare_article"} and "primary_source" in values(value):
         subject, work = _paper_evidence(value)
     elif name in {"assess_focused_idea_paper", "assess_focused_paper"} and checkpoint == "saved":
