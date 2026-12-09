@@ -10,6 +10,7 @@ from plugins._shared.notion.client import Client
 from assistant.components.recommendations.discovery.identity import candidate_identity
 from assistant.components.recommendations.discovery.models import PaperCandidate, ResearchInterest
 from assistant.components.recommendations.recommender.models import Recommendation
+from assistant.components.recommendations.recommender.policy import has_substantive_evidence
 from logger import get_logger, trace_call
 from plugins._shared.notion.config import ResearchFeedSettings
 from plugins._shared.notion.schema import ensure_rich_text
@@ -124,8 +125,8 @@ class ResearchFeed:
             raise ValueError("Only qualified recommendations can be published")
         if not evidence.primary_source or not evidence.text.strip():
             raise ValueError("Publication requires accessible primary evidence")
-        if assessment.category == "Mainline Deep Read" and not evidence.full_text:
-            raise ValueError("Mainline Deep Read requires complete primary text")
+        if assessment.category == "Mainline Deep Read" and not has_substantive_evidence(evidence):
+            raise ValueError("Mainline Deep Read requires substantive primary material")
         self.logger.info(
             'kind=script provider=notion Publishing Research Feed entry: title=%r category=%s.',
             candidate.title, assessment.category,

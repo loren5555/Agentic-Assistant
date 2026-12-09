@@ -1,9 +1,10 @@
-"""Balance a curated newspaper across familiar and exploratory disciplines."""
+"""Define editorial evidence rules and balance the daily newspaper."""
 
 import random
 from collections import deque
 from assistant.components.recommendations.categories import RecommendationCategory
 from assistant.components.recommendations.discovery.models import BREADTHS, PaperCandidate
+from assistant.components.recommendations.evidence_reader.models import PaperEvidence
 
 
 COLUMN_PURPOSES = {
@@ -12,6 +13,12 @@ COLUMN_PURPOSES = {
     "Frontier Radar": "Explain the credible new research signal and why it merits attention. Give the verified original date and distinguish observed support from source claims.",
     "Exceptional Event": "Explain the noteworthy public development, what the official record genuinely demonstrates, and why it merits attention. Attribute the available evidence to its original source.",
 }
+
+
+def has_substantive_evidence(evidence: PaperEvidence) -> bool:
+    """Check reading depth, with verified full text as a fallback for older records."""
+    depth = getattr(evidence, "evidence_depth", None)
+    return depth == "substantive" or (depth is None and evidence.full_text)
 
 
 def column_order(candidates: list[PaperCandidate], columns: list[RecommendationCategory]) -> list[PaperCandidate]:

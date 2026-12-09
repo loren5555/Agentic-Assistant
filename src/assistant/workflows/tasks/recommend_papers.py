@@ -31,7 +31,9 @@ from assistant.components.data.discovery_pool.models import DiscoveryEntry
 from assistant.components.recommendations.recommender.models import (
     CATEGORIES, ColumnEditionReport, EditionItem, Recommendation, RecommendationAssessment, RecommendationRun,
 )
-from assistant.components.recommendations.recommender.policy import COLUMN_PURPOSES, column_order
+from assistant.components.recommendations.recommender.policy import (
+    COLUMN_PURPOSES, column_order, has_substantive_evidence,
+)
 from assistant.components.recommendations.discovery.models import DiscoveryResult, PaperCandidate, ResearchInterest
 from assistant.components.recommendations.evidence_reader.models import PaperEvidence, resolved_candidate
 from assistant.runtime.index import WorkIndex
@@ -344,8 +346,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
                     and lead_metadata.published_date == candidate.published_date):
                 return "Frontier Radar requires a date verified by an original record or the arXiv API"
         if category == "Mainline Deep Read":
-            depth = getattr(evidence, "evidence_depth", None)
-            if depth != "substantive" and (depth is not None or not evidence.full_text):
+            if not has_substantive_evidence(evidence):
                 return "Mainline Deep Read requires substantive primary material"
             if not getattr(assessment, "research_question", "").strip():
                 return "Mainline Deep Read requires a concrete current research question"
