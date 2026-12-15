@@ -16,6 +16,7 @@ from assistant.runtime.agent_context import writing_guidance, task_guidance
 from logger import get_logger, trace_call
 from plugins._shared.local.observe import run_agent
 from plugins._shared.local.config import LocalSettings
+from plugins._shared.mcp import local_toolsets
 
 
 class Investigator(InvestigatorProtocol):
@@ -26,12 +27,13 @@ class Investigator(InvestigatorProtocol):
         agent: Agent with provider-native public web search.
     """
 
-    def __init__(self, options: Mapping[str, object]) -> None:
+    def __init__(self, options: Mapping[str, object], *, research_options=None) -> None:
         """Bind the research model and its native search tool.
 
         Args:
             options: Local provider configuration.
         """
+        self.research_options = research_options or {}
         self.settings = LocalSettings.model_validate(options)
         self.logger = get_logger("plugins.execution.investigator.local")
         model = self.settings.investigator_model or self.settings.proposer_model
@@ -64,7 +66,10 @@ Search and open public primary sources before claiming evidence. List only sourc
         try:
             async with asyncio.timeout(self.settings.investigator_timeout_seconds) as deadline:
                 async with self.agent:
-                    response = await run_agent(self.agent, request.model_dump_json(), deadline=deadline)
+                    response = await run_agent(
+                        self.agent, request.model_dump_json(), deadline=deadline,
+                        toolsets=local_toolsets(self.settings.tools.investigator, self.research_options),
+                    )
         except asyncio.CancelledError:
             self.logger.warning("kind=agent provider=local action=investigate_question Agent invocation cancelled: elapsed=%.2fs.", monotonic() - started)
             raise

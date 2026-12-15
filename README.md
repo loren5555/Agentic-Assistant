@@ -115,6 +115,34 @@ Setup adds required fields/options but does not delete databases, process inputs
 approve proposals or execute jobs. Stop serve before setup. Setup does not launch
 DBOS or recover tasks; it holds the runtime lock only while initializing schema.
 
+### Choose MCP tools by role
+
+Edit the top-level `tools` section of `src/assistant/config.yaml` and restart
+`serve` for changes to take effect. Local PydanticAI and Codex use the same
+role lists and launch a private stdio server only when tools are available.
+
+```yaml
+tools:
+  worker: [calculate]
+  collector: [search_arxiv, recommend_aminer]
+  brainstorm: [search_arxiv, recommend_aminer]
+  investigator: [search_arxiv, recommend_aminer]
+```
+
+These defaults show the allowed names for each role. Use `[]` to disable MCP
+for a role, or keep just `[search_arxiv]` to restrict scholarly searches to
+arXiv through MCP. The worker can only calculate. The other three roles can
+search public metadata. `recommend_aminer` requires an AMiner key and returns
+rec5 suggestions. Commissioning a hosted AMiner report still requires the
+separate approved Workbench action.
+
+Task scope can narrow each list. The Codex Collector gets scholarly tools for
+scholarly columns only. Its web-only pass and the local Collector's deterministic
+source requests run independently of MCP. Provider web search also has separate
+controls. Inspect the agent invocation in the execution panel to distinguish
+available tools from actual calls. For example, an approved calculation can show
+`calculate`, its expression and the returned number.
+
 ## Commands and daily use
 
 Start the executor in one terminal (or under your IDE debugger):
@@ -657,8 +685,9 @@ docstrings identify the input origin, output destination and responsibility.
 
 Plugin paths mirror these role groups. For example, `coordination.router` with provider
 `local` resolves to `plugins.coordination.router.local`. Existing YAML provider selections,
-model options, action IDs and command names retain their meanings. The `calculator.local`
-toolset selection now resolves below `plugins.execution.tools`.
+model options, action IDs and command names retain their meanings. Older
+`local.worker_toolsets` selections (`calculator.local` or an empty mapping) still
+apply when `tools.worker` is omitted.
 
 Historical DBOS snapshots retain their original bytes. The serialization boundary maps
 old component model paths to current owners and writes new snapshots using current paths,

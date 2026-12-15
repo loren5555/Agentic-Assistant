@@ -136,7 +136,9 @@ async def run_web_research[T: BaseModel](
             with observation():
                 cli_started(trace, prompt=prompt, model=model, schema=schema,
                             tool_configuration={"web_search": "live" if enable_web_search else "disabled",
-                                                "mcp_servers": list(mcp_servers or {})})
+                                                "mcp_servers": list(mcp_servers or {}),
+                                                "mcp_tools": {name: options.get("enabled_tools", [])
+                                                              for name, options in (mcp_servers or {}).items()}})
         communication = asyncio.create_task(process.communicate(prompt.encode()))
         try:
             try:

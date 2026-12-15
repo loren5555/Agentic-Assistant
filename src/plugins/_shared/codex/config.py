@@ -6,6 +6,8 @@ import shutil
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from plugins.execution.tools import RoleTools
+
 
 class CodexSettings(BaseModel):
     """Configure independent routing, investigation and public research invocations.
@@ -42,6 +44,7 @@ class CodexSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    tools: RoleTools = RoleTools()
     router_model: str | None = None
     router_effort: str | None = None
     timeout_seconds: float = 120

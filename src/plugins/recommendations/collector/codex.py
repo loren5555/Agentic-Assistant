@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-import sys
 from time import monotonic
 from typing import Literal
 
@@ -17,6 +16,7 @@ from assistant.runtime.agent_context import task_guidance
 from logger import get_logger, trace_call
 from plugins._shared.codex.config import CodexSettings
 from plugins._shared.codex.web import run_web_research
+from plugins._shared.mcp import codex_tools, enabled_tools
 from plugins.recommendations._shared.editorial import POOL_LANGUAGE, QUALITY_POLICY
 from plugins.recommendations.collector.common import (
     active_queries, attributed_candidate, fill_reports, interest_queries, merge_candidates,
@@ -73,7 +73,7 @@ class ReportedSearch(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     column: RecommendationCategory
-    channel: Literal["public web", "arXiv"]
+    channel: Literal["public web", "arXiv", "AMiner"]
     query: str
     notes: list[str] = Field(default_factory=list)
     failure: str = ""
@@ -93,7 +93,8 @@ class CodexCollectionOutput(BaseModel):
 class Collector:
     """Acquire candidates through one Codex web invocation."""
 
-    def __init__(self, options, source_options) -> None:
+    def __init__(self, options, source_options, *, aminer_api_key: str = "") -> None:
+        self.aminer_api_key = aminer_api_key
         self.settings = CodexSettings.model_validate(options)
         self.source_options = ArxivSettings.model_validate(source_options)
         self.logger = get_logger("plugins.recommendations.collector.codex")
@@ -128,28 +129,27 @@ class Collector:
                 and (not getattr(candidate, "column_hints", []) or set(columns).intersection(candidate.column_hints))
             ],
         }
-        environment, servers = None, None
+        server_options = {}
+        available = []
         if scholar:
             brief["coverage"] = [cell.model_dump() for cell in request.coverage]
             brief["saved_directions"] = [
                 {"query": query, "breadth": direction.breadth, "age": direction.age}
                 for direction in request.directions if (query := public_query(direction.query, keywords))
             ][:request.max_queries]
-            environment = {
-                "ASSISTANT_COLLECTOR_SOURCE_CONFIG": self.source_options.model_dump_json(),
-                "ASSISTANT_COLLECTOR_DAY": request.day,
-                "ASSISTANT_COLLECTOR_MAX_QUERIES": str(request.max_queries),
-                "ASSISTANT_COLLECTOR_FRONTIER_DAYS": str(brief["frontier_days"]),
+            source_config = {
+                "arxiv": self.source_options.model_dump(), "day": request.day,
+                "max_queries": request.max_queries, "frontier_days": brief["frontier_days"],
+                "aminer_api_key": self.aminer_api_key,
             }
-            servers = {"research_sources": {
-                "command": sys.executable, "args": ["-m", "plugins.recommendations.collector.mcp_server"],
-                "env_vars": list(environment), "required": True,
-            }}
-        tools = (
-            "Use public web search. When using arXiv, use the research_sources tool."
-            if scholar else
-            "Use public web search. Use at most one search query per requested column in this light pass."
-        )
+            available = enabled_tools(self.settings.tools.collector, source_config)
+            server_options = codex_tools(available, source_config)
+            brief["available_tools"] = available
+        tools = "Use public web search."
+        if available:
+            tools += " Use research_sources for available scholarly tools."
+        if not scholar:
+            tools += " Use at most one search query per requested column in this light pass."
         self.logger.info("Codex collection started: mode=%s queries=%d candidate_limit=%d.",
                          request.mode, request.max_queries, request.max_candidates)
         try:
@@ -160,8 +160,7 @@ class Collector:
                 model=self.settings.discovery_model or self.settings.investigator_model,
                 effort=self.settings.discovery_effort or self.settings.investigator_effort,
                 timeout_seconds=self.settings.discovery_timeout_seconds,
-                mcp_servers=servers,
-                extra_environment=environment,
+                **server_options,
             )
         except Exception as error:
             self.logger.exception("Codex collection failed after %.2fs.", monotonic() - started)
@@ -183,7 +182,7 @@ class Collector:
             if search.column not in columns:
                 continue
             report = reports[search.column]
-            channel = "Codex web" if search.channel == "public web" else "arXiv"
+            channel = "Codex web" if search.channel == "public web" else search.channel
             if channel not in report.channels:
                 report.channels.append(channel)
             if search.query:

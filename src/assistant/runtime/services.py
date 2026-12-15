@@ -54,6 +54,11 @@ class Services:
         self.index = index
         self._processors: dict[str, SourceProcessor] = {}
 
+    def _agent_options(self, name: str) -> dict:
+        """Apply the same role selections when switching between model providers."""
+        options = self.config.provider_options.get(name, {})
+        return options | {"tools": self.config.provider_options.get("tools", {})}
+
     # Data access and destinations.
 
     @cached_property
@@ -174,7 +179,9 @@ class Services:
         """Explore private research context and public evidence with Codex."""
         name = self.config.providers.brainstorm
         plugin = get_plugin("coordination.brainstorm", name)
-        return plugin.Brainstorm(self.config.provider_options.get(name, {}))
+        if name != "codex":
+            return plugin.Brainstorm(self.config.provider_options.get(name, {}))
+        return plugin.Brainstorm(self._agent_options(name), research_options=self._research_options())
 
     # Coordination roles.
 
@@ -231,7 +238,7 @@ class Services:
         """Provide approved supplied-material task completion."""
         name = self.config.providers.worker
         plugin = get_plugin("execution.task_worker", name)
-        service = plugin.TaskWorker(self.config.provider_options[name])
+        service = plugin.TaskWorker(self._agent_options(name))
         return service
 
     @cached_property
@@ -252,8 +259,13 @@ class Services:
         """Provide public-source investigation through a replaceable plugin."""
         name = self.config.providers.investigator
         plugin = get_plugin("execution.investigator", name)
-        service = plugin.Investigator(self.config.provider_options.get(name, {}))
-        return service
+        if name not in {"codex", "local"}:
+            return plugin.Investigator(self.config.provider_options.get(name, {}))
+        return plugin.Investigator(self._agent_options(name), research_options=self._research_options())
+
+    def _research_options(self):
+        """Pass source settings separately from model configuration and prompts."""
+        return {"arxiv": self.config.provider_options.get("arxiv", {}), "aminer_api_key": self.aminer_api_key}
 
     @property
     def aminer_api_key(self) -> str:
@@ -300,13 +312,15 @@ class Services:
             if "codex" in self.config.provider_options:
                 try:
                     web = get_plugin("recommendations.collector", "codex")
-                    web_collector = web.Collector(self.config.provider_options["codex"], source_options)
+                    web_collector = web.Collector(self._agent_options("codex"), source_options)
                 except (ImportError, ValueError) as error:
                     web_error = f"Codex web collection could not be configured ({type(error).__name__})."
                     get_logger("runtime.services").warning(web_error)
             return plugin.Collector(options, source_options, aminer_api_key=self.aminer_api_key,
                                     web_collector=web_collector, web_error=web_error)
-        return plugin.Collector(options, source_options)
+        if name != "codex":
+            return plugin.Collector(options, source_options)
+        return plugin.Collector(self._agent_options(name), source_options, aminer_api_key=self.aminer_api_key)
 
     @cached_property
     def focused_ideas(self):

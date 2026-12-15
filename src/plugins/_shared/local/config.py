@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from plugins.execution.tools import RoleTools
+
 
 class LocalSettings(BaseModel):
     """Configure routing and proposal drafting independently.
@@ -24,7 +26,7 @@ class LocalSettings(BaseModel):
         worker_model: Model used for self-contained approved tasks.
         worker_effort: Reasoning effort for task completion.
         worker_timeout_seconds: Maximum duration of one task invocation.
-        worker_toolsets: Tool plugin modules and options enabled for the worker.
+        worker_toolsets: Legacy calculator selection for pre-MCP configurations.
         curator_model: Model extracting reusable accepted outcomes.
         curator_effort: Reasoning effort for curation.
         curator_timeout_seconds: Maximum duration of one extraction.
@@ -32,6 +34,7 @@ class LocalSettings(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    tools: RoleTools = RoleTools()
     router_model: str
     router_effort: Literal[
         "none", "minimal", "low", "medium", "high", "xhigh", "max"
@@ -57,7 +60,7 @@ class LocalSettings(BaseModel):
         "none", "minimal", "low", "medium", "high", "xhigh", "max"
     ] | None = "low"
     worker_timeout_seconds: float = 180
-    worker_toolsets: dict[str, dict[str, object]] = {"calculator.local": {}}
+    worker_toolsets: dict[Literal["calculator.local"], dict[str, object]] | None = None
     curator_model: str
     curator_effort: Literal[
         "none", "minimal", "low", "medium", "high", "xhigh", "max"

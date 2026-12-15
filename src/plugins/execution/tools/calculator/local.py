@@ -1,4 +1,4 @@
-"""Provide numerical arithmetic to agents through a native toolset.
+"""Provide numerical arithmetic to agents through MCP.
 
 Input origin:
     Tool-call arguments selected by a model using the calculator schema.
@@ -8,12 +8,10 @@ Responsibilities:
     Own arithmetic implementation, usage guidance, and invocation logs.
 """
 
-from collections.abc import Mapping
 from time import monotonic
 import ast
 import operator
 
-from pydantic_ai import FunctionToolset
 from logger import get_logger, trace_call
 
 
@@ -74,16 +72,3 @@ def _evaluate(node: ast.AST) -> float | int:
     else:
         raise ValueError("Only basic numerical arithmetic is supported")
     return value
-
-
-def create_toolset(options: Mapping[str, object]) -> FunctionToolset:
-    """Build arithmetic tools with their usage guidance.
-
-    Args:
-        options: Plugin options; the calculator currently needs no settings.
-
-    Returns:
-        A fresh PydanticAI toolset owned by the calling agent.
-    """
-    toolset = FunctionToolset(tools=[calculate], instructions="Use calculate for numerical arithmetic.")
-    return toolset

@@ -60,6 +60,12 @@ runtime:
       Neighboring: 0.2
       Cross-disciplinary: 0.1
 
+tools:
+  worker: [calculate]
+  collector: [search_arxiv, recommend_aminer]
+  brainstorm: [search_arxiv, recommend_aminer]
+  investigator: [search_arxiv, recommend_aminer]
+
 local:
   router_model: openai-codex:gpt-6-luna
   router_effort: low
@@ -82,8 +88,6 @@ local:
   writer_timeout_seconds: 300  # Supplied-material manuscript deadline.
   paper_writer_timeout_seconds: null  # Optional profile override.
   feed_writer_timeout_seconds: null
-  worker_toolsets:
-    calculator.local: {}  # plugins/execution/tools/calculator/local.py:create_toolset
   curator_model: openai-codex:gpt-6.1-sol
   curator_effort: medium
   curator_timeout_seconds: 180

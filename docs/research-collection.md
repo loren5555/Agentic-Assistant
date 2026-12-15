@@ -61,7 +61,10 @@ The implementation does not install/start a host service automatically.
 
 **Deep** delegates one research session to the existing logged-in Codex CLI. It receives
 bounded interest/Pool context and the coverage table, adapts public web queries, and can
-call the read-only arXiv source MCP tools. It returns candidates, retrieval limitations
+select `search_arxiv` and `recommend_aminer` from `tools.collector`. AMiner rec5
+requires a configured key. Both tools share one session query budget. Repeating
+the same normalized AMiner topic in a session cannot trigger a second request.
+The paid literature investigation route is separate. The Collector returns candidates, retrieval limitations
 and concrete English queries that the local collector can reuse. Source-tool calls and
 pagination have enforced limits. Native Codex web search is bounded by the session
 expiration and the prompt's budget; its exact number of web calls is not a hard host
@@ -69,7 +72,7 @@ counter. Runtime telemetry records actual tool activity and usage.
 
 **Light** prioritizes the daily columns using current coverage and Pool stock. arXiv and
 optional AMiner provide bounded scholarly queries. Codex handles open-ended discovery
-for Understanding Daily and Exceptional Event. Saved weekly directions and relevant
+for Understanding Daily and Exceptional Event without scholarly MCP calls. Saved weekly directions and relevant
 public topics can guide scholarly queries. The execution report records the sources and
 queries that were used.
 
@@ -154,7 +157,7 @@ source configuration is required. Cached entries can be read using a verified in
 DOI or primary-source link; entries with only OpenReview links are skipped. Historical
 source identity and stored discussion metadata remain intact.
 
-Weekly acquisition uses public web search and read-only arXiv source tools. Daily
+Weekly acquisition uses public web search and configured scholarly MCP tools. Daily
 acquisition combines arXiv, optional AMiner and bounded Codex web research for the
 requested columns. The configured evidence reader opens independent primary sources
 and reports the materials it accessed, along with source failures and gaps.

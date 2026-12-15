@@ -1,67 +1,74 @@
-"""Expose bounded public arXiv tools only to one weekly Codex invocation.
-
-Input origin: the Collector host passes nonsecret source settings and call budgets
-through environment variables. The source requires no account credentials.
-Output destination: structured public source material returned over MCP stdio.
-No Notion, database mutation, shell or arbitrary URL fetch tools are exposed.
-"""
+"""Register read-only scholarly metadata searches for a single MCP session."""
 
 import asyncio
 from datetime import date, timedelta
-import json
-import os
 
-from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
+
 from assistant.components.recommendations.collector.models import SearchDirection
 from plugins.recommendations.collector.common import public_query
+from plugins.recommendations.sources.aminer import recommend
 from plugins.recommendations.sources.arxiv import ArxivSource
 
 
-def build_server():
-    """Register source tools with a shared per-run API-call budget."""
-    server = MCPServer("research_sources", log_level="WARNING")
-    options = json.loads(os.environ.get("ASSISTANT_COLLECTOR_SOURCE_CONFIG", "{}"))
-    source = ArxivSource(options)
-    remaining = int(os.environ.get("ASSISTANT_COLLECTOR_MAX_QUERIES", "6"))
-    day = os.environ["ASSISTANT_COLLECTOR_DAY"]
-    frontier_days = int(os.environ.get("ASSISTANT_COLLECTOR_FRONTIER_DAYS", "90"))
+def register_tools(server, tools, options):
+    """Share the host's source-call budget across the selected scholarly tools."""
+    source = ArxivSource(options.get("arxiv", {}))
+    remaining = int(options.get("max_queries", 6))
+    day = options.get("day") or date.today().isoformat()
+    frontier_days = int(options.get("frontier_days", 90))
     lock = asyncio.Lock()
+    read_only = ToolAnnotations(read_only_hint=True, destructive_hint=False)
 
     async def reserve():
         """Charge every source invocation before a request can consume resources."""
         nonlocal remaining
         async with lock:
             if remaining <= 0:
-                raise ValueError(
-                    "Source tool budget exhausted; finish using existing evidence"
-                )
+                raise ValueError("Source tool budget exhausted; finish using existing evidence")
             remaining -= 1
 
-    @server.tool(
-        annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False)
-    )
-    async def search_arxiv(query: str, breadth: str, age: str, newest_first: bool = False) -> dict:
-        """Find arXiv preprint metadata. breadth: Core/Broader/Neighboring/Cross-disciplinary.
-
-        age: week/month/quarter/half_year/year/three_years/older. Use concrete English
-        queries from the coverage brief. Set newest_first for Frontier Radar's recent window.
-        Results preserve original titles and dates.
-        """
-        await reserve()
+    def direction_for(query, breadth, age):
         query = public_query(query, source.settings.max_keywords)
         if not query:
             raise ValueError("Provide a short public technical query")
-        direction = SearchDirection(query=query, breadth=breadth, age=age)
-        since = (date.fromisoformat(day) - timedelta(days=frontier_days - 1)).isoformat() if newest_first else None
-        candidates, notes = await source.search(direction, day, 20, since=since, newest_first=newest_first)
-        return {
-            "candidates": [c.model_dump() for c in candidates],
-            "limitations": notes,
-        }
+        return SearchDirection(query=query, breadth=breadth, age=age)
 
-    return server
+    if "search_arxiv" in tools:
+        @server.tool(annotations=read_only)
+        async def search_arxiv(query: str, breadth: str = "Core", age: str = "year",
+                               newest_first: bool = False) -> dict:
+            """Search arXiv metadata using only public technical keywords, never private notes or names.
 
+            breadth: Core/Broader/Neighboring/Cross-disciplinary.
+            age: week/month/quarter/half_year/year/three_years/older.
+            Set newest_first for Frontier Radar's recent window instead of an age bucket.
+            """
+            await reserve()
+            direction = direction_for(query, breadth, age)
+            since = (date.fromisoformat(day) - timedelta(days=frontier_days - 1)).isoformat() if newest_first else None
+            candidates, notes = await source.search(direction, day, 20, since=since, newest_first=newest_first)
+            return {"candidates": [c.model_dump() for c in candidates], "limitations": notes}
 
-if __name__ == "__main__":
-    build_server().run(transport="stdio")
+    if "recommend_aminer" in tools and options.get("aminer_api_key"):
+        requested = set()
+
+        @server.tool(annotations=read_only)
+        async def recommend_aminer(query: str, breadth: str = "Core") -> dict:
+            """Get up to ten AMiner rec5 paper leads for public technical keywords only.
+
+            Never include private notes or names. breadth: Core/Broader/Neighboring/Cross-disciplinary.
+            Verify dates and claims at primary sources. This does not commission a research report.
+            """
+            await reserve()
+            direction = direction_for(query, breadth, "year")
+            topic = " ".join(source.query_terms(direction.query))
+            if topic in requested:
+                raise ValueError("AMiner topic already requested in this session")
+            requested.add(topic)
+            candidates = await recommend(direction.model_copy(update={"query": topic}), 10,
+                                         api_key=options["aminer_api_key"])
+            return {
+                "candidates": [c.model_dump() for c in candidates],
+                "limitations": ["AMiner recommendations do not establish an exact original date."],
+            }
