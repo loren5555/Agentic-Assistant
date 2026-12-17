@@ -5,7 +5,6 @@ from time import monotonic
 import asyncio
 
 from pydantic_ai import Agent, NativeOutput
-from pydantic_ai.models import infer_model
 from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 
 from assistant.components.execution.briefer.models import ReadingBrief, ReadingMaterial
@@ -13,6 +12,7 @@ from assistant.components.execution.briefer.protocol import BriefWriterProtocol
 from assistant.components.recommendations.tags import TAG_INSTRUCTIONS
 from assistant.runtime.agent_context import writing_guidance
 from logger import get_logger, trace_call
+from plugins._shared.chatgpt import resolve_model
 from plugins._shared.local.observe import run_agent
 
 BRIEF_INSTRUCTIONS = """Organize captured material for a personal research assistant.
@@ -62,7 +62,7 @@ class Briefer(BriefWriterProtocol):
             options: Local model settings, including optional brief_model.
         """
         model_name = options.get("brief_model") or options["proposer_model"]
-        model = infer_model(str(model_name))
+        model = resolve_model(str(model_name))
         model_settings = OpenAIResponsesModelSettings()
         effort = options.get("brief_effort", options.get("proposer_effort"))
         if effort is not None:

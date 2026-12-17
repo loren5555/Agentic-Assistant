@@ -1,7 +1,7 @@
 """Expose one user-facing module for each local service operation.
 
 Input origin:
-    assistant.cli parses options; main loads YAML and routes the selected command.
+    assistant.cli parses options. Login runs before main loads YAML for other commands.
 Output destination:
     run/status/resume send loopback HTTP requests and print JSON. Serve owns the
     DBOS queues, providers and execution logs. Setup adds configured Notion schema.

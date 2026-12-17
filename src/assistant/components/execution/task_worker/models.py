@@ -65,6 +65,14 @@ class TaskResult(BaseModel):
     action_id: SkipJsonSchema[str] = ""
     process: SkipJsonSchema[ExecutionProcess | None] = None
 
+    def history_json(self) -> str:
+        """Keep source history readable without copying HTML attachments or telemetry."""
+        return self.model_dump_json(exclude={
+            "process": True,
+            "manuscript": {"illustrations"},
+            "artifacts": {"__all__": {"illustrations"}},
+        })
+
     @property
     def context_data(self) -> dict:
         """Supply completed work without execution bookkeeping."""

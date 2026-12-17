@@ -9,6 +9,8 @@ Responsibility:
 """
 
 from typing import Literal
+from pydantic.json_schema import SkipJsonSchema
+from assistant.components.execution.illustrator.models import Illustration
 from assistant.components.recommendations.tags import DirectionTag
 from pydantic import BaseModel, Field
 
@@ -125,6 +127,7 @@ class ReadingBrief(BaseModel):
     destination: Literal["papers", "knowledge", "proposal"]
     title: str = Field(min_length=1)
     content: str = Field(min_length=1)
+    illustrations: SkipJsonSchema[list[Illustration]] = Field(default_factory=list, exclude_if=lambda v: not v)
     evidence_level: Literal["full_text", "abstract", "notes", "metadata"]
     reason: str = Field(min_length=1)
     reading: PaperReadingMetadata = Field(default_factory=PaperReadingMetadata)

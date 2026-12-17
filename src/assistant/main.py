@@ -6,7 +6,6 @@ import fcntl
 from pathlib import Path
 
 from assistant.cli import arguments
-from assistant.config import load_settings
 from logger import configure_logging, get_logger
 
 
@@ -16,6 +15,12 @@ os.environ["PYDANTIC_AI_NO_BANNER"] = "1"
 def main() -> None:
     """Route clients to HTTP; reserve exclusive local ownership for serve/setup."""
     options = arguments()
+    if options.command == "login":
+        from assistant.commands import login
+        login.run(options)
+        return
+
+    from assistant.config import load_settings
     configure_logging(verbose=options.verbose)
     logger = get_logger("main")
     try:

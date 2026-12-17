@@ -5,6 +5,8 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 import hashlib
 
+from plugins._shared.notion.illustrations import IllustratedArticle
+from plugins._shared.notion.article import article_body, with_sources
 from plugins._shared.notion.client import Client
 
 from assistant.components.recommendations.discovery.identity import candidate_identity
@@ -135,7 +137,9 @@ class ResearchFeed:
 
         if recommendation.manuscript is None or not recommendation.manuscript.ready_to_publish:
             raise ValueError("Research Feed publication requires a written manuscript")
-        body = recommendation.manuscript.content
+        body = with_sources(article_body(recommendation.manuscript.content, candidate.title),
+                            ("原文", candidate.url), ("官方来源", assessment.official_source_url))
+        article = IllustratedArticle(body, getattr(recommendation.manuscript, "illustrations", []), key)
         settings = self.settings
         with Client(auth=settings.token) as client:
             source = client.data_sources.retrieve(data_source_id=settings.research_feed_data_source_id)
@@ -170,9 +174,10 @@ class ResearchFeed:
                 )
                 page = client.pages.create(
                     parent={"type": "data_source_id", "data_source_id": settings.research_feed_data_source_id},
-                    properties=properties, markdown=body,
+                    properties=properties, markdown=article.stage(client),
                 )
                 page_id = page["id"]
+            article.complete(client, page_id)
             url = self._verify(client, page_id, "Stable ID", key, candidate.title)
         self.logger.info(
             'kind=script provider=notion Research Feed publication verified.',

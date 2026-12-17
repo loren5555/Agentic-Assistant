@@ -5,6 +5,7 @@ import hashlib
 import re
 
 from plugins._shared.notion.client import Client
+from plugins._shared.notion.illustrations import PLACEHOLDER
 
 from assistant.components.coordination.curator.models import CurationDecision, RetainedArtifact
 from assistant.components.coordination.router.actions import supports_external_report
@@ -357,6 +358,12 @@ class Workbench(WorkbenchProtocol):
                 content += f"\n\nDestination: {self._destination(artifact)}"
             if artifact.reading:
                 content += "\n\nReading properties:\n\n" + artifact.reading.model_dump_json(indent=2)
+        # Keep review text independent of expiring file URLs.
+        manuscript = getattr(result, "manuscript", None)
+        if getattr(manuscript, "illustrations", []) or any(getattr(a, "illustrations", []) for a in result.artifacts):
+            captions = {plan.id: f"（交互图将在归档后显示）{plan.purpose}"
+                        for plan in getattr(manuscript, "illustration_requests", [])}
+            content = PLACEHOLDER.sub(lambda m: captions.get(m[1], "（交互图将在归档后显示）"), content)
         with Client(auth=self.settings.token) as client:
             client.pages.update_markdown(
                 page_id=item.page_id, type="replace_content",

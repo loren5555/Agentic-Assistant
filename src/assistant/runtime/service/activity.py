@@ -412,7 +412,7 @@ def step_events(name, row, value, title, lines, error, stamp):
 
 
 def invocation_module(step, component):
-    roles = {"writer": "Writer", "curator": "Curator", "router": "Router", "proposer": "Proposer",
+    roles = {"illustrator": "Illustrator", "writer": "Writer", "curator": "Curator", "router": "Router", "proposer": "Proposer",
              "investigator": "Investigator", "planner": "Planner", "evidence": "Evidence Reader",
              "recommender": "Recommender", "experiment": "Codex 实验执行",
              "project_steward": "Project Steward"}

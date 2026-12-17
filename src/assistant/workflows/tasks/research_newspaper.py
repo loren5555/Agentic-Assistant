@@ -11,6 +11,7 @@ import hashlib
 from dbos import DBOS
 from assistant.runtime.recovery import invoke
 from logger import trace_call
+from plugins._shared.chatgpt import ChatGPTAuthError
 
 
 @DBOS.workflow(name="ResearchWorkflows.collect_research")
@@ -58,6 +59,8 @@ async def daily_newspaper(self, day: str, mode: str = "auto"):
             f"collection:v1:{mode}:{period}", self.collect_research, day, mode
         )
         discovery = collection.discovery
+    except ChatGPTAuthError:
+        raise
     except Exception as error:
         from assistant.components.recommendations.discovery.models import (
             DiscoveryResult,

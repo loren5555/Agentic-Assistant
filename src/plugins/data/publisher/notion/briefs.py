@@ -3,9 +3,12 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 import hashlib
+import re
 from html import escape
 from urllib.parse import urlsplit
 
+from plugins._shared.notion.illustrations import IllustratedArticle, PLACEHOLDER
+from plugins._shared.notion.article import article_body, with_sources
 from plugins._shared.notion.client import Client
 from assistant.components.data.version import PageVersion
 from assistant.components.coordination.resolver import DestinationUnavailable, TargetChanged
@@ -23,6 +26,15 @@ from plugins._shared.notion.schema import ensure_rich_text, ensure_checkbox
 
 BRIEF_START = "## Assistant brief"
 BRIEF_END = "## End of assistant brief"
+NOTES = "### 个人笔记"
+DISCUSSION = "## 研究讨论"
+LEAD_MARKER = "正文起点："
+
+
+def _lead_key(line: str) -> str:
+    """Locate the opening paragraph even after Notion escapes Markdown punctuation."""
+    words = "".join(char for char in line if char.isalnum())
+    return hashlib.sha256((words or line).encode()).hexdigest()[:24]
 
 
 def rich_text(text: str) -> list[dict]:
@@ -70,13 +82,15 @@ class BriefPublisher(BriefPublisherProtocol):
     @trace_call("component", "publisher.edit_page")
     def publish(self, capture: ReadingMaterial, brief: ReadingBrief, *, artifact_key: str | None = None,
                 mark_notero: bool = True, target_page_id: str | None = None,
-                contribution: str = "work", edition: str | None = None, target_revision: str = "", target_version: PageVersion | None = None) -> BriefPublicationReceipt:
+                contribution: str = "work", edition: str | None = None, target_revision: str = "",
+                target_version: PageVersion | None = None, workbench_url: str = "") -> BriefPublicationReceipt:
         """Create or replace only the assistant-owned brief section.
 
         Args:
             capture: Source identity, actual evidence, and current content version.
             brief: Organized paper or knowledge content.
             artifact_key: Stable identity for an independently retained paper without a known URL.
+            workbench_url: Optional link to the accepted research task.
 
         Returns:
             Verified output identity and represented source version.
@@ -86,20 +100,17 @@ class BriefPublisher(BriefPublisherProtocol):
         if brief.evidence_level == "full_text" and not capture.full_text_verified:
             raise ValueError(f"Full-text acquisition was not verified: {capture.url}")
 
-        section = self._brief_section(capture, brief)
         incremental = contribution != "work"
-        marker = f"Publication reference: {edition}" if edition else ""
-        details = f"<details>\n<summary>Publication details</summary>\n\t{marker}\n</details>"
-        if marker and not incremental:
-            section = section.replace("\n\n### Personal notes", f"\n\n{details}\n\n### Personal notes")
-        if incremental:
-            if not marker:
-                raise ValueError("An incremental publication requires its durable contribution key")
-            heading = "### " + brief.title if contribution == "discussion" else "## " + brief.title
-            section = f"{heading}\n\n{brief.content}\n\n[Source]({capture.url})\n\n{details}"
+        illustrations = getattr(brief, "illustrations", [])
+        reference = edition or (capture.fingerprint if illustrations and not incremental else "")
+        marker = f"Publication reference: {reference}" if reference else ""
+        if incremental and not marker:
+            raise ValueError("An incremental publication requires its durable contribution key")
+        section = self._brief_section(capture, brief, marker, workbench_url, incremental=incremental)
         # Source identity locates the page; the receipt identifies this exact
         # source version and report. Neither depends on Notion's Markdown export.
         publication_key = "brief:" + (edition or capture.fingerprint)
+        article = IllustratedArticle(section, illustrations, publication_key)
         self.logger.info(
             'kind=script provider=notion Publishing organized capture: title=%r destination=%s evidence=%s.',
             brief.title,
@@ -136,31 +147,42 @@ class BriefPublisher(BriefPublisherProtocol):
                         brief.title,
                         extra={"details": {'page': page_id}},
                     )
-                    body = page_markdown(client, page_id)
+                    body = page_markdown(client, page_id, for_update=True)
                     if incremental:
                         if marker not in body:
+                            section = article.stage(client)
+                            title = "".join(part["plain_text"] for part in
+                                            existing["properties"].get(destination.title_name, {}).get("title", []))
+                            if title != brief.title:
+                                level = "###" if contribution == "discussion" else "##"
+                                section = f"{level} {brief.title}\n\n{section}"
                             insert = {"content": "\n\n" + section, "position": {"type": "end"}}
                             if contribution == "discussion":
-                                if "## Research discussion" in body.splitlines():
-                                    insert = {"content": section, "after": "## Research discussion"}
+                                anchors = [line for line in body.splitlines()
+                                           if line in (DISCUSSION, "## Research discussion")]
+                                if len(anchors) > 1:
+                                    raise ValueError(f"Ambiguous research discussion: {page_id}")
+                                if anchors:
+                                    insert = {"content": section, "after": anchors[0]}
                                 else:
-                                    insert["content"] = "\n\n## Research discussion\n\n" + section
+                                    insert["content"] = f"\n\n{DISCUSSION}\n\n{section}"
                             client.pages.update_markdown(page_id=page_id, type="insert_content", insert_content=insert)
                     elif not marker or marker not in body:
                         changed = (PageVersion.from_notion(existing, "Version") != target_version if target_version
                                    else target_revision and existing["last_edited_time"] != target_revision)
                         if changed:
                             raise TargetChanged(f"Writing target changed since the manuscript was prepared: {brief.title}")
-                        self._update_brief(client, page_id, body, section)
+                        self._update_brief(client, page_id, body, article.stage(client))
             else:
+                section = article.stage(client)
                 if contribution == "discussion":
                     # A verified finding may reach the library before the original paper is organized.
                     # Keep a replaceable paper record above it so later intake can supply the reading note.
                     paper_url = brief.reading.paper_url or capture.metadata.get("URL")
-                    citation = f"[{brief.title}]({paper_url})" if paper_url else brief.title
+                    citation = f"[论文原文]({paper_url})" if paper_url else f"[来源记录]({capture.url})"
                     lead = brief.reading.abstract or citation
                     record = brief.model_copy(update={"content": lead, "evidence_level": "abstract" if brief.reading.abstract else "metadata"})
-                    section = self._brief_section(capture, record) + "\n\n## Research discussion\n\n" + section
+                    section = self._brief_section(capture, record) + f"\n\n{DISCUSSION}\n\n" + section
                 self.logger.debug("kind=script provider=notion Creating organized %s page.", brief.destination,
                                   extra={"details": {"source_page": capture.page_id}})
                 properties = {
@@ -178,6 +200,7 @@ class BriefPublisher(BriefPublisherProtocol):
                 page_id = page["id"]
                 confirmed = False
 
+            article.complete(client, page_id)
             # Confirm only after the body API succeeds. Lost acknowledgements
             # reuse the same page, and a matching receipt never rewrites content.
             if not confirmed:
@@ -450,35 +473,36 @@ class BriefPublisher(BriefPublisherProtocol):
             properties[name] = {property_type: value if property_type == "url" else rich_text(value)}
         return matches, properties
 
-    def _brief_section(self, capture: ReadingMaterial, brief: ReadingBrief, key: str = "") -> str:
-        """Render the only section owned by automated paper/article intake.
-
-        Args:
-            capture: Original provenance and content version.
-            brief: Grounded organized report.
-            key: Stable publication identity.
-
-        Returns:
-            Clearly bounded Markdown section.
-        """
-        link = brief.reading.paper_url or capture.metadata.get("URL") or capture.metadata.get("Link")
-        primary = ""
-        if brief.destination == "papers" and isinstance(link, str) and link.startswith(("https://", "http://")):
-            primary = f"[Original paper]({link}) · "
-        content = brief.content
-        heading, _, rest = content.partition("\n")
-        if heading == f"# {brief.title}":
-            content = rest.lstrip("\n")
-        if brief.destination == "papers":
+    def _brief_section(self, capture: ReadingMaterial, brief: ReadingBrief, marker: str = "",
+                       workbench_url: str = "", *, incremental: bool = False) -> str:
+        """Keep references visible and fold provenance and retry markers below the prose."""
+        content = article_body(brief.content, brief.title)
+        # A transient insertion anchor cannot serve as the permanent article boundary.
+        if not incremental and PLACEHOLDER.match(content):
+            content = "### 交互图解\n\n" + content
+        # Reserve the append-only discussion anchor outside the replaceable article.
+        content = re.sub(r"^## (?:研究讨论|Research discussion)$", "## 讨论", content, flags=re.MULTILINE)
+        link = (brief.reading.paper_url or capture.metadata.get("URL") or capture.metadata.get("Link")
+                or capture.metadata.get("Canonical URL"))
+        paper = brief.destination == "papers"
+        content = with_sources(content, ("论文原文" if paper else "原文", link),
+                               ("代码", brief.reading.code_url or capture.metadata.get("Code")),
+                               ("来源记录", capture.url), ("相关任务", workbench_url))
+        if paper and not incremental:
             pdf = capture.metadata.get("PDF URL") or capture.metadata.get("PDF") or link
             if isinstance(pdf, str) and pdf.startswith(("https://", "http://")):
                 path = urlsplit(pdf)
                 if path.path.lower().endswith(".pdf") or (path.hostname == "arxiv.org" and path.path.startswith("/pdf/")):
-                    content += f'\n\n<pdf src="{escape(pdf, quote=True)}">Original paper</pdf>'
-        section = (f"## Reading note\n\n{content}\n\n"
-                   f"{primary}[Source]({capture.url}) · Evidence: {brief.evidence_level}\n\n"
-                   "### Personal notes")
-        return section
+                    content += f'\n\n<pdf src="{escape(pdf, quote=True)}">论文原文</pdf>'
+        scope = {"full_text": "全文", "abstract": "摘要", "notes": "笔记", "metadata": "题录"}
+        details = [f"阅读范围：{scope[brief.evidence_level]}"]
+        if marker:
+            details.append(marker)
+        if not incremental:
+            details.append(LEAD_MARKER + _lead_key(content.partition("\n")[0]))
+        provenance = "\n".join("\t" + line for line in details)
+        content += f"\n\n<details>\n<summary>资料说明</summary>\n{provenance}\n</details>"
+        return content if incremental else f"{content}\n\n{NOTES}"
 
     def _update_brief(self, client: Client, page_id: str, body: str, section: str) -> None:
         """Replace an exact owned region, never the entire destination page.
@@ -489,10 +513,24 @@ class BriefPublisher(BriefPublisherProtocol):
             body: Current complete page Markdown.
             section: New assistant-owned report.
         """
-        start_label, end_label = BRIEF_START, BRIEF_END
-        if "## Reading note" in body or "### Personal notes" in body:
+        lines = body.split("\n")
+        if LEAD_MARKER in body or NOTES in lines:
+            keys = re.findall(LEAD_MARKER + r"([0-9a-f]{24})", body)
+            if len(keys) != 1 or lines.count(NOTES) != 1:
+                raise ValueError(f"Ambiguous article boundaries: {page_id}")
+            before_notes = body.partition("\n" + NOTES)[0]
+            if LEAD_MARKER not in before_notes:
+                raise ValueError(f"Reversed article boundaries: {page_id}")
+            starts = [line for line in before_notes.partition(LEAD_MARKER)[0].splitlines()
+                      if _lead_key(line) == keys[0]]
+            if len(starts) != 1:
+                raise ValueError(f"Missing or ambiguous article opening: {page_id}")
+            start_label, end_label = starts[0], NOTES
+        elif "## Reading note" in lines or "### Personal notes" in lines:
             start_label, end_label = "## Reading note", "### Personal notes"
-        if start_label not in body and end_label not in body:
+        elif BRIEF_START in lines or BRIEF_END in lines:
+            start_label, end_label = BRIEF_START, BRIEF_END
+        else:
             self.logger.debug(
                 'kind=script provider=notion Appending assistant brief to existing page.',
                 extra={"details": {'page': page_id}},
@@ -502,17 +540,19 @@ class BriefPublisher(BriefPublisherProtocol):
                 insert_content={"content": section + "\n\n", "position": {"type": "start"}},
             )
             return
-        if body.count(start_label) != 1 or body.count(end_label) != 1:
+        if lines.count(start_label) != 1 or lines.count(end_label) != 1:
             raise ValueError(f"Ambiguous assistant brief boundaries: {page_id}")
         self.logger.debug(
             'kind=script provider=notion Replacing assistant-owned brief region.',
             extra={"details": {'page': page_id}},
         )
-        start = body.index(start_label)
-        end = body.index(end_label) + len(end_label)
-        if body.index(end_label) < start:
+        start = lines.index(start_label)
+        end = lines.index(end_label)
+        if end <= start:
             raise ValueError(f"Reversed assistant brief boundaries: {page_id}")
-        old_section = body[start:end]
+        if any(line in (DISCUSSION, "## Research discussion") for line in lines[start:end]):
+            raise ValueError(f"Research discussion inside article boundaries: {page_id}")
+        old_section = "\n".join(lines[start:end + 1])
         if old_section != section:
             client.pages.update_markdown(
                 page_id=page_id, type="update_content",

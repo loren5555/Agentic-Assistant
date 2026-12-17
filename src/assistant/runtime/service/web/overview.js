@@ -124,6 +124,9 @@ function renderFocused(edition = {status: 'idle'}) {
 
 async function refreshDashboard() {
   const data = await api('/panel/overview');
+  $('chatgpt-status').hidden = !data.chatgpt;
+  $('chatgpt-login').hidden = data.chatgpt !== 'login_required';
+  $('chatgpt-connected').hidden = data.chatgpt !== 'connected';
   renderResearch(data.research);
   renderFocused(data.focused_papers);
   const covered = new Set((data.research?.items || [])

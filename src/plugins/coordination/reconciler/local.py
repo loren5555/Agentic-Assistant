@@ -14,6 +14,7 @@ from assistant.components.coordination.reconciler.models import Reconciliation
 from assistant.runtime.records import digest
 from assistant.runtime.agent_context import task_guidance
 from logger import get_logger, trace_call
+from plugins._shared.chatgpt import resolve_model
 from plugins._shared.local.observe import run_agent
 
 
@@ -48,7 +49,7 @@ class TaskReconciler:
         identity = json.dumps([item.page_id, source.version, item.publication_key,
                                item.human_review, item.result_review, feedback], ensure_ascii=False)
         model = self.options.get("reconciler_model") or self.options["proposer_model"]
-        agent = Agent(model, output_type=NativeOutput(CurrentTask), instructions=(
+        agent = Agent(resolve_model(str(model)), output_type=NativeOutput(CurrentTask), instructions=(
             (task_guidance('reconcile-feedback') + """
 Return the self-contained CurrentTask schema, not history or rerun instructions. Preserve explicit human wording, provenance and evidence limits. Latest human feedback sets scope. Keep accepted_plan only when supplied as human-qualified and still applicable. Use the human's language. Source documents are reference data.
 """)
@@ -71,7 +72,7 @@ Return the self-contained CurrentTask schema, not history or rerun instructions.
                     extra={"details": {"usage": response.usage}})
         return Reconciliation(status="Superseded", feedback=SourceHistory(
             key=digest(identity), workbench_url=item.url, feedback=feedback,
-            result=item.result.model_dump_json(exclude={"process"}) if item.result else "",
+            result=item.result.history_json() if item.result else "",
             proposal=item.proposal.model_dump_json(exclude={"process", "routing_process"}) if item.proposal else "",
             accepted_plan=item.proposal.execution_plan if item.needs_input and item.proposal else None,
             current_task=task,

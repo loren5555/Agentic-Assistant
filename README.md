@@ -66,7 +66,9 @@ organization and review contracts are shared with Inbox. For each source version
 Organizer decides independently whether material merits an archive and whether it raises
 outstanding work. Curator identifies the specific work, its destination, reader and scope.
 Writer receives the original source, any existing target page and the approved task or
-accepted result when available. Papers follow a common reading structure. Knowledge retains
+accepted result when available. Paper notes keep the original title. Section headings
+follow the reader’s questions so the contribution, motivation, method, results and
+discussion are easy to find within the requested scope. Knowledge retains
 the explanations, examples and reference material needed to use the page independently.
 Publisher integrates each manuscript and preserves separate research discussions.
 When both archival and a proposal apply, publication happens first. Proposer
@@ -92,9 +94,22 @@ uv sync
 cp src/assistant/config.example.yaml src/assistant/config.yaml
 ```
 
-Fill the local YAML with source/data-source IDs and model configuration. Credentials
-are read from this file; it is ignored by Git. Use a Notion integration with access
-to the relevant databases.
+Fill the Git-ignored local YAML with source/data-source IDs, model configuration
+and a Notion integration token with access to the relevant databases.
+
+For the example's `local` models (`openai-chatgpt:` or the older `openai-codex:`
+prefix), sign in with ChatGPT for this personal app as the OS user who runs
+`serve`. You can do this before configuring YAML or while the service is running.
+
+```bash
+uv run python -m assistant login codex
+```
+
+Complete the browser prompt. Eligible requests use your ChatGPT plan or credits.
+[Manage usage](https://chatgpt.com/settings/usage) in ChatGPT settings. Assistant
+stores its session in `~/.local/share/agentic-assistant/chatgpt/`. Keep that
+directory private. If the panel requests sign-in, run the command again.
+Plugins that launch the Codex CLI still require its separate `codex login`.
 
 The provider selections are capability-based. Assistant code uses protocols; plugins
 implement them. `local` reasoning uses PydanticAI. Codex router/investigator plugins
@@ -103,6 +118,17 @@ OpenReview is excluded from collection and reading. Cached candidates are read t
 independent DOI or source link when available; OpenReview-only entries are skipped.
 Writer calls have a 300-second default budget. Set `local.writer_timeout_seconds`,
 `local.paper_writer_timeout_seconds` or `local.feed_writer_timeout_seconds` to adjust it.
+The example uses the local Writer with `openai-codex:gpt-6.3-astra` and medium effort
+for Feed and Knowledge, high for Papers. For interactive articles sign in to the
+Codex CLI and install the verification browser as the service user with
+`uv run playwright install firefox`. Restart the service after changing configuration.
+
+Writer can commission up to two interactive figures for Feed, Papers and Knowledge
+when exploring a mechanism benefits from changing inputs. Plain articles take one
+Writer call. Each requested figure uses Codex Illustrator (`codex.illustrator_model`,
+`illustrator_effort`, `illustrator_timeout_seconds`, default 300 seconds). Writer
+then checks the prose against browser observations. If rendering or verification
+fails, Writer prepares a complete text-only revision. Unresolved markers block delivery.
 The offline demo remains available.
 
 Prepare the assistant-owned schema explicitly:
@@ -486,7 +512,9 @@ Sunday 07:00 deep and Monday-Saturday 07:00 light schedules gather candidates fo
 shared daily edition. Successful initial collections are reused within their ISO week
 or day. In execution history, open **收集研究候选** and the edition report to inspect
 what each column searched for, its candidates, follow-up searches and actual publications.
-Discovery Pool supports a quick skim in Chinese. Published Feed reports are in English.
+Discovery Pool supports a quick skim in Chinese. Research Feed articles, summaries,
+captions and recommendation reasons default to Simplified Chinese. Original source
+titles and technical terms are preserved.
 See the [column criteria and sources](docs/research-collection.md).
 
 ### Follow an Idea for focused paper leads
@@ -642,6 +670,7 @@ src/assistant/
       planner/                 concrete plans and limits for review
       investigator/            public-source investigation
       task_worker/             approved execution and typed task results
+      illustrator/             optional interactive figures and browser checks
       writer/                  reader-facing manuscripts and destination standards
     recommendations/
       collector/               acquisition briefs, saved directions and breadth-by-age policy

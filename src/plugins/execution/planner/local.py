@@ -7,7 +7,6 @@ import json
 
 from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.messages import ModelMessagesTypeAdapter
-from pydantic_ai.models import infer_model
 from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 
 from assistant.components.execution.planner.models import PlanningResult
@@ -15,6 +14,7 @@ from assistant.components.execution.task_worker.models import TaskRequest, TaskR
 from assistant.runtime.records import ExecutionProcess
 from assistant.runtime.agent_context import writing_guidance, task_guidance
 from logger import get_logger, trace_call
+from plugins._shared.chatgpt import resolve_model
 from plugins._shared.local.observe import run_agent
 from plugins._shared.local.config import LocalSettings
 
@@ -39,7 +39,7 @@ class Planner:
         settings = OpenAIResponsesModelSettings()
         if self.settings.planner_effort is not None:
             settings["openai_reasoning_effort"] = self.settings.planner_effort
-        self.agent = Agent(infer_model(self.model), output_type=NativeOutput(PlanningResult),
+        self.agent = Agent(resolve_model(self.model), output_type=NativeOutput(PlanningResult),
                            instructions=PLANNER_INSTRUCTIONS + writing_guidance(
                                "Make the consequential choices and observable acceptance criteria easy to review.", brief=True
                            ), model_settings=settings)

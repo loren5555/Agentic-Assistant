@@ -281,7 +281,9 @@ class Services:
     def writer(self) -> WriterProtocol:
         """Author all durable output using the configured writing model."""
         name = self.config.providers.writer or self.config.providers.briefs
-        return get_plugin("execution.writer", name).Writer(self.config.provider_options[name])
+        artist = self.config.providers.illustrator
+        illustrator = get_plugin("execution.illustrator", artist).Illustrator(self.config.provider_options.get(artist, {}))
+        return get_plugin("execution.writer", name).Writer(self.config.provider_options[name], illustrator=illustrator)
 
     @cached_property
     def briefs(self) -> BriefWriterProtocol:

@@ -30,6 +30,19 @@ from .research_overview import research_overview
 logger = get_logger("runtime.service.monitoring")
 
 
+def chatgpt_status(settings) -> str | None:
+    """Report only local session availability for configured ChatGPT models."""
+    from plugins._shared.chatgpt import is_chatgpt_model, is_connected
+
+    local = settings.provider_options.get("local", {})
+    if not any(
+        key.endswith("_model") and isinstance(value, str) and is_chatgpt_model(value)
+        for key, value in local.items()
+    ):
+        return None
+    return "connected" if is_connected() else "login_required"
+
+
 def focused_overview(index):
     """Serve the latest saved edition even if today's scheduled run has yet to finish."""
     try:
@@ -146,6 +159,7 @@ def routes(application, metadata, respond):
         return respond(
             {
                 "usage": await asyncio.to_thread(usage.read, metadata),
+                "chatgpt": await asyncio.to_thread(chatgpt_status, application.settings),
                 "research": await asyncio.to_thread(research_overview, metadata),
                 "activity": activity_data,
                 "month": [d for d in activity_data["days"] if d["day"][:7] == activity_data["days"][-1]["day"][:7]],

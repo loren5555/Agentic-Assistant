@@ -7,7 +7,6 @@ import hashlib
 import json
 
 from pydantic_ai import Agent, NativeOutput
-from pydantic_ai.models import infer_model
 from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 
 from assistant.components.coordination.curator.models import CurationDecision, WritingCommission
@@ -16,6 +15,7 @@ from assistant.components.data.sources.models import SourceMaterial
 from assistant.components.data.workbench.models import WorkbenchItem
 from assistant.runtime.agent_context import writing_guidance, task_guidance
 from logger import get_logger, trace_call
+from plugins._shared.chatgpt import resolve_model
 from plugins._shared.local.observe import run_agent
 from plugins._shared.local.config import LocalSettings
 from plugins.data.workspace.notion import Workspace
@@ -25,7 +25,9 @@ The supplied stage identifies source archival, approved writing, or curation aft
 writing commission, name each work, destination, reader purpose, coverage and evidence in
 the artifact. Use content for the writing assignment and reason for its reader value.
 Commission a paper for a specific identified publication and knowledge for a reusable topic.
-In direct archival of a Notero record use its original title and primary publication URL.
+Use the original publication title for paper notes and the primary publication URL for
+direct archival of a Notero record. Specify the reader's questions and scope, leaving
+section headings to Writer.
 Bibliographic references in the source are citations; commission a separate note only when
 the supplied material actually covers that work.
 For paper investigations distinguish the publication itself from new discussion of it.
@@ -80,7 +82,7 @@ class Curator(CuratorProtocol):
         """
         self.settings = LocalSettings.model_validate(options)
         self.logger = get_logger("plugins.coordination.curator.local")
-        model = infer_model(self.settings.curator_model)
+        model = resolve_model(self.settings.curator_model)
         model_settings = OpenAIResponsesModelSettings()
         if self.settings.curator_effort is not None:
             model_settings["openai_reasoning_effort"] = self.settings.curator_effort

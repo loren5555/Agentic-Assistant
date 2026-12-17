@@ -23,6 +23,7 @@ from assistant.components.recommendations.collector.policy import (
 from assistant.components.recommendations.discovery.models import ColumnCollectionReport, DiscoveryResult
 from assistant.components.recommendations.focused_queries import focused_queries
 from logger import trace_call
+from plugins._shared.chatgpt import ChatGPTAuthError
 
 
 @DBOS.step(name="ResearchWorkflows.collection_brief")
@@ -100,6 +101,8 @@ async def collect(self, request: CollectionRequest) -> CollectionResult:
                 and not getattr(request, "active_topics", [])):
             request = await prepare_active_focus(self, request)
         result = await self.services.collector(request.mode).collect(request)
+    except ChatGPTAuthError:
+        raise
     except Exception as error:
         if not getattr(request, "targeted", False):
             raise
@@ -135,6 +138,8 @@ async def prepare_active_focus(self, request: CollectionRequest) -> CollectionRe
             try:
                 plan = await self.services.recommender.plan_focused_search(context)
                 topics = [join_query(group) for group in focused_queries(context, plan.groups)]
+            except ChatGPTAuthError:
+                raise
             except Exception as error:
                 incomplete = True
                 self.logger.warning("Mainline focused planning failed (%s).", type(error).__name__)
@@ -145,6 +150,8 @@ async def prepare_active_focus(self, request: CollectionRequest) -> CollectionRe
         if not topics and not note:
             note = ("Active watch context or focus planning was incomplete; using recommendation interests."
                     if incomplete else "No public terms available for an active watch; using recommendation interests.")
+    except ChatGPTAuthError:
+        raise
     except Exception as error:
         note = f"Active watch focus was unavailable ({type(error).__name__}); using recommendation interests."
         self.logger.warning(note)
@@ -173,6 +180,8 @@ async def prepare_candidate(self, candidate, catalog):
             "topics": candidate.topics or display.topics, "direction_ids": directions,
             "discovery_reason": display.discovery_reason,
         }), None
+    except ChatGPTAuthError:
+        raise
     except Exception as exc:
         # Record an expected item-level failure as a completed outcome. DBOS
         # rewinds from the first failed step when a later Pool write fails.

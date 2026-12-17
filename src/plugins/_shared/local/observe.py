@@ -1,8 +1,10 @@
 """Capture PydanticAI's application-side request and response boundary."""
 
 from pydantic_ai.capabilities import AbstractCapability
+from pydantic_ai.exceptions import ModelHTTPError
 
 from assistant.runtime.invocations import invocation, now_ms, observation, error_data
+from plugins._shared.chatgpt import ChatGPTAuthError
 
 _REQUEST_PARTS = {"system-prompt", "user-prompt", "tool-return", "retry-prompt"}
 _RESPONSE_PARTS = {"text", "tool-call", "native-tool-call", "native-tool-return", "builtin-tool-call", "builtin-tool-return"}
@@ -119,15 +121,27 @@ class ObserveRequests(AbstractCapability):
         return response
 
 
+async def _run(agent, prompt, **kwargs):
+    """Distinguish plan-wide access failures from unusable candidate content."""
+    try:
+        return await agent.run(prompt, **kwargs)
+    except ModelHTTPError as error:
+        if agent.model.system != "openai-chatgpt" or error.status_code not in (401, 403):
+            raise
+        if error.status_code == 401:
+            raise ChatGPTAuthError("ChatGPT 登录已失效，请运行 agentic-assistant login codex。") from None
+        raise ChatGPTAuthError("ChatGPT 拒绝访问，请检查套餐和所选模型的权限。") from None
+
+
 async def run_agent(agent, prompt, *, deadline=None, **kwargs):
     """Run the same agent and retain details only inside a live durable step."""
     trace = invocation("pydantic-ai")
     if trace is None:
-        return await agent.run(prompt, **kwargs)
+        return await _run(agent, prompt, **kwargs)
     observer = ObserveRequests(trace, deadline)
     capabilities = [*(kwargs.pop("capabilities", None) or []), observer]
     try:
-        result = await agent.run(prompt, capabilities=capabilities, **kwargs)
+        result = await _run(agent, prompt, capabilities=capabilities, **kwargs)
     except BaseException as error:
         with observation():
             trace.finish(error=observer.observed_error(error))

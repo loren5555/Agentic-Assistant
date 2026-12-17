@@ -22,6 +22,7 @@ is used when local and Codex providers implement the same responsibility.
 | Suggest research directions | [propose-direction](propose-direction.md) | DirectionProposer |
 | Arrange durable contributions | [curate-results](curate-results.md) | Curator |
 | Write a manuscript | [write-manuscript](write-manuscript.md) | Writer, local / Codex |
+| Plan and review interactive figures | [write-illustrations](write-illustrations.md), [review-illustrations](review-illustrations.md) | Writer, local / Codex |
 | Incorporate feedback | [reconcile-feedback](reconcile-feedback.md) | Reconciler |
 | Continue after source changes | [resolve-change](resolve-change.md) | Resolver |
 | Learn lasting preferences | [revise-role-memory](revise-role-memory.md) | MemoryReviewer |
@@ -42,6 +43,13 @@ also loads [paper](write-paper.md), [knowledge](write-knowledge.md),
 [report](write-report.md) or [feed](write-feed.md) requirements for the requested format.
 The introduction belongs at the start of manuscript `content`; catalog `summary` serves
 quick browsing separately.
+
+Keep first-read explanations and searchable headings in the introductory section so
+compact calls receive both. Full guidance adds worked examples, evidence boundaries
+and reference aids. Feed articles default to Simplified Chinese unless explicitly
+requested otherwise. Each Feed category has its own teaching goal. Paper notes use
+the original title and follow the research question. Knowledge tutorials start with
+a minimal example and expand into sections readers can find by task.
 
 Recommendation helpers share [quality](recommendation-quality.md) and
 [Chinese Pool language](pool-language.md) guidance. Collector uses scholarly search

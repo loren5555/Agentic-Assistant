@@ -14,6 +14,7 @@ from assistant.components.execution.investigator.protocol import InvestigatorPro
 from assistant.runtime.records import ExecutionProcess
 from assistant.runtime.agent_context import writing_guidance, task_guidance
 from logger import get_logger, trace_call
+from plugins._shared.chatgpt import resolve_model
 from plugins._shared.local.observe import run_agent
 from plugins._shared.local.config import LocalSettings
 from plugins._shared.mcp import local_toolsets
@@ -39,7 +40,7 @@ class Investigator(InvestigatorProtocol):
         model = self.settings.investigator_model or self.settings.proposer_model
         settings = {"openai_reasoning_effort": self.settings.investigator_effort}
         self.agent = Agent(
-            model,
+            resolve_model(model),
             output_type=NativeOutput(InvestigationReport),
             capabilities=[NativeTool(WebSearchTool())],
             model_settings=settings,

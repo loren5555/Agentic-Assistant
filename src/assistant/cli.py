@@ -207,9 +207,10 @@ Logging:
   Log levels select which records are emitted; -v does not change those levels.
   Add -v or --verbose before or after the command/job for diagnostic fields,
   token usage details, and full exception tracebacks on emitted records.
-  JSON business results on stdout are unchanged.
+  JSON business results on stdout are unchanged. Login always hides tracebacks.
 
 Examples:
+  python -m assistant login codex
   python -m assistant serve
   python -m assistant run propose-tasks
   python -m assistant run process-workbench -v
@@ -228,6 +229,28 @@ Use COMMAND --help or run JOB --help for detailed behaviour and examples.""",
         help="Include workflow/page IDs, query keys, and full tracebacks; keep log levels unchanged.",
     )
     commands = parser.add_subparsers(dest="command", required=True, title="commands", metavar="COMMAND")
+
+    login_options = argparse.ArgumentParser(add_help=False)
+    login_options.add_argument(
+        "-v", "--verbose", action="store_true", default=argparse.SUPPRESS,
+        help="Accepted for consistency. Login always hides tracebacks.",
+    )
+    login = commands.add_parser(
+        "login", help="Sign in to a service for this personal Assistant.",
+        parents=[login_options], formatter_class=formatter,
+        description="Sign in locally without loading YAML or starting serve.",
+        epilog="Example: python -m assistant login codex",
+    )
+    targets = login.add_subparsers(dest="target", required=True, title="services")
+    targets.add_parser(
+        "codex", help="Sign in with ChatGPT for Assistant's local models.",
+        parents=[login_options], formatter_class=formatter,
+        description=(
+            "Sign in with ChatGPT in your browser for this local personal app.\n"
+            "Eligible requests use your ChatGPT plan or credits. The Codex CLI\n"
+            "has its own login. Manage usage at https://chatgpt.com/settings/usage"
+        ),
+    )
 
     # Job subcommands retain existing invocation syntax while exposing their own help.
     run = commands.add_parser(

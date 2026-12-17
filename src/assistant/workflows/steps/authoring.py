@@ -60,6 +60,7 @@ async def author(services, source: SourceMaterial, assignment: RetainedArtifact,
         source = source.model_copy(update={"metadata": metadata})
     if approved:
         manuscript = Manuscript(content=assignment.content, summary=assignment.summary or assignment.reason,
+                                illustrations=getattr(assignment, "illustrations", []),
                                 reading=assignment.reading, evidence_level=assignment.evidence_level or "notes")
     else:
         if target:
@@ -83,6 +84,7 @@ async def author(services, source: SourceMaterial, assignment: RetainedArtifact,
             "paper_url": reading.paper_url or getattr(assignment.reading, "paper_url", ""),
             "directions": reading.directions if reading.directions is not None else getattr(assignment.reading, "directions", None)})
     return assignment.model_copy(update={"content": manuscript.content, "reading": reading,
+        "illustrations": getattr(manuscript, "illustrations", []),
         "evidence_level": manuscript.evidence_level, "summary": manuscript.summary})
 
 

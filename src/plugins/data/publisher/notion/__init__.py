@@ -94,16 +94,15 @@ class InformationPublisher:
         self.logger.info('Publishing accepted output: title=%r destination=%s.', artifact.title, artifact.kind)
         if artifact.kind in {"paper", "knowledge"}:
             material, primary = self._material(source, item, artifact)
-            content = artifact.content
-            if item:
-                content += f"\n\n[Workbench]({item.workbench_url})"
             brief = ReadingBrief(destination="papers" if artifact.kind == "paper" else "knowledge",
-                title=artifact.title, content=content, reason=artifact.reason,
+                title=artifact.title, content=artifact.content, reason=artifact.reason,
+                illustrations=getattr(artifact, "illustrations", []),
                 evidence_level=artifact.evidence_level or "notes", reading=artifact.reading or PaperReadingMetadata())
             receipt = self.papers.publish(material, brief, artifact_key=None if primary else key,
                 mark_notero=item is not None and primary, target_page_id=artifact.target_page_id,
                 contribution=artifact.contribution, edition=key, target_revision=artifact.target_revision,
-                target_version=getattr(artifact, "target_version", None))
+                target_version=getattr(artifact, "target_version", None),
+                workbench_url=item.workbench_url if item else "")
             result = PublicationReceipt(key=key, url=receipt.url)
         else:
             if item is None:

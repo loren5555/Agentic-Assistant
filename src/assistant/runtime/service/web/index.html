@@ -126,6 +126,11 @@
         </div>
         <div id="notice" role="status" hidden>
         </div>
+        <p id="chatgpt-status" class="hint" role="status" hidden>
+          <span id="chatgpt-connected" hidden>本地模型 · Using ChatGPT plan</span>
+          <span id="chatgpt-login" hidden>本地模型需要登录 ChatGPT，请在服务所在机器上运行 <code>uv run python -m assistant login codex</code>。</span>
+          <a class="text-link" href="https://chatgpt.com/settings/usage" target="_blank" rel="noopener noreferrer">Manage usage ↗</a>
+        </p>
         <section id="view-overview" class="view">
           <section class="panel research-panel" aria-labelledby="research-heading">
             <div class="panel-heading">
@@ -397,7 +402,7 @@
         <section id="view-statistics" class="view" hidden>
           <section id="analytics" aria-label="模型用量分析">
             <header class="analytics-head"><h2>模型用量</h2><div class="analytics-filters">
-              <select id="usage-period" aria-label="用量时间范围"><option value="24">最近 24 个整点时段</option><option value="168">近 7 天</option><option value="720">近 30 天</option><option value="all">全部历史</option></select>
+              <select id="usage-period" aria-label="用量时间范围"><option value="24">最近 24 个整点时段</option><option value="168" selected>近 7 天</option><option value="720">近 30 天</option><option value="all">全部历史</option></select>
               <select id="usage-model" aria-label="筛选模型"><option value="">全部模型</option></select>
             </div></header>
             <dl id="usage-kpis" class="kpi-strip"></dl>
@@ -633,7 +638,7 @@
       </form>
     </dialog>
     <script type="importmap">
-      {"imports": {"/assets/schedules.js": "/assets/schedules.js?v=summary-v4", "/assets/agents.js": "/assets/agents.js?v=summary-v4", "/assets/overview.js": "/assets/overview.js?v=summary-v4", "/assets/executions.js": "/assets/executions.js?v=summary-v4"}}
+      {"imports": {"/assets/schedules.js": "/assets/schedules.js?v=summary-v4", "/assets/agents.js": "/assets/agents.js?v=summary-v4", "/assets/overview.js": "/assets/overview.js?v=summary-v5", "/assets/executions.js": "/assets/executions.js?v=summary-v4"}}
     </script>
     <script type="module" src="/assets/app.js?v=research-trace">
     </script>

@@ -14,7 +14,8 @@ providers:
   workbench: notion  # Stores reports and proposals for human review.
   worker: local  # Completes approved tasks using supplied materials.
   curator: local  # Extracts reusable knowledge from accepted results.
-  writer: codex  # Writes supplied evidence; local remains available for lightweight generation.
+  writer: local
+  illustrator: codex
   discovery_pool: notion  # Broad discoveries and optional preference feedback.
   feed: notion  # Manages research interests, recommendations, and follow-ups.
   discovery: codex  # Searches live public primary sources using the Codex CLI.
@@ -67,43 +68,47 @@ tools:
   investigator: [search_arxiv, recommend_aminer]
 
 local:
-  router_model: openai-codex:gpt-6-luna
+  # openai-chatgpt: and legacy openai-codex: use the Assistant ChatGPT login.
+  router_model: openai-chatgpt:gpt-6-luna
   router_effort: low
   timeout_seconds: 120
-  proposer_model: openai-codex:gpt-6.1-sol
+  proposer_model: openai-chatgpt:gpt-6.1-sol
   # reconciler_model: Defaults to proposer_model for current-task composition.
   reconciler_timeout_seconds: 180
   # memory_reviewer_model: Defaults to proposer_model for feedback review.
-  organizer_model: openai-codex:gpt-6.1-sol
+  organizer_model: openai-chatgpt:gpt-6.1-sol
   organizer_effort: low
   organizer_timeout_seconds: 180
   proposer_effort: medium
   proposer_timeout_seconds: 180
-  planner_model: openai-codex:gpt-6.2-astra
+  planner_model: openai-chatgpt:gpt-6.2-astra
   planner_effort: high
   planner_timeout_seconds: 180
-  worker_model: openai-codex:gpt-6.2-sol
+  worker_model: openai-chatgpt:gpt-6.2-sol
   worker_effort: medium
   worker_timeout_seconds: 180
   writer_timeout_seconds: 300  # Supplied-material manuscript deadline.
   paper_writer_timeout_seconds: null  # Optional profile override.
   feed_writer_timeout_seconds: null
-  curator_model: openai-codex:gpt-6.1-sol
+  curator_model: openai-chatgpt:gpt-6.1-sol
   curator_effort: medium
   curator_timeout_seconds: 180
-  investigator_model: openai-codex:gpt-6.2-sol
+  investigator_model: openai-chatgpt:gpt-6.2-sol
   investigator_effort: high
   investigator_timeout_seconds: 300
-  writer_model: openai-codex:gpt-6.1-sol
+  writer_model: openai-codex:gpt-6.3-astra
   pool_candidate_timeout_seconds: 180
-  recommendation_model: openai-codex:gpt-6-astra
+  recommendation_model: openai-chatgpt:gpt-6-astra
   writer_effort: medium
-  feed_writer_model: openai-codex:gpt-6-luna
+  feed_writer_model: openai-codex:gpt-6.3-astra
   feed_writer_effort: medium
-  paper_writer_model: openai-codex:gpt-6-luna
-  paper_writer_effort: medium
+  paper_writer_model: openai-codex:gpt-6.3-astra
+  paper_writer_effort: high
 
 codex:
+  illustrator_model: gpt-6.3-astra
+  illustrator_effort: high
+  illustrator_timeout_seconds: 300
   router_model: gpt-6-luna
   router_effort: low
   timeout_seconds: 120

@@ -7,7 +7,6 @@ import json
 
 from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.messages import ModelMessagesTypeAdapter
-from pydantic_ai.models import infer_model
 from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 
 from assistant.components.execution.task_worker.models import TaskRequest
@@ -16,6 +15,7 @@ from assistant.components.execution.task_worker.protocol import TaskWorkerProtoc
 from assistant.runtime.records import ExecutionProcess
 from assistant.runtime.agent_context import writing_guidance, task_guidance
 from logger import get_logger, trace_call
+from plugins._shared.chatgpt import resolve_model
 from plugins._shared.local.observe import run_agent
 from plugins._shared.local.config import LocalSettings
 from plugins._shared.mcp import local_toolsets
@@ -53,7 +53,7 @@ performed by the dedicated Planner capability.
         """
         self.settings = LocalSettings.model_validate(options)
         self.logger = get_logger("plugins.execution.task_worker.local")
-        model = infer_model(self.settings.worker_model)
+        model = resolve_model(self.settings.worker_model)
         model_settings = OpenAIResponsesModelSettings()
         if self.settings.worker_effort is not None:
             model_settings["openai_reasoning_effort"] = self.settings.worker_effort

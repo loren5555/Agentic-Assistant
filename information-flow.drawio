@@ -1,6 +1,6 @@
 <mxfile host="65bd71144e">
     <diagram id="component-information-map" name="Component Information Map">
-        <mxGraphModel dx="2593" dy="1203" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2450" pageHeight="2520" math="0" shadow="0">
+        <mxGraphModel dx="1807" dy="1224" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2450" pageHeight="2520" math="0" shadow="0">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -50,7 +50,8 @@
                     <mxGeometry height="60" width="190" x="1720" y="603" as="geometry"/>
                 </mxCell>
                 <mxCell id="u6ScwY6dVsJ611Cw1BWy-25" edge="1" parent="1" source="archive" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#64748b;fontColor=#334155;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="interest-output" value="Publish research interests">
-                    <mxGeometry relative="1" as="geometry">
+                    <mxGeometry relative="1" x="0.6329" y="-10" as="geometry">
+                        <mxPoint as="offset"/>
                         <Array as="points">
                             <mxPoint x="2610" y="633"/>
                             <mxPoint x="2610" y="887"/>
@@ -149,7 +150,8 @@
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
                 <mxCell id="e15" edge="1" parent="1" source="archive" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#64748b;fontColor=#334155;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="ideas" value="Create approved Idea&lt;br&gt;or append findings">
-                    <mxGeometry relative="1" as="geometry">
+                    <mxGeometry relative="1" x="0.4727" y="-10" as="geometry">
+                        <mxPoint as="offset"/>
                         <Array as="points">
                             <mxPoint x="2610" y="633"/>
                             <mxPoint x="2610" y="523"/>
@@ -169,7 +171,8 @@
                     </mxGeometry>
                 </mxCell>
                 <mxCell id="e21" edge="1" parent="1" source="archive" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#64748b;fontColor=#334155;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="papers" value="Publish paper notes">
-                    <mxGeometry relative="1" as="geometry">
+                    <mxGeometry relative="1" x="0.497" as="geometry">
+                        <mxPoint as="offset"/>
                         <Array as="points">
                             <mxPoint x="2610" y="633"/>
                             <mxPoint x="2610" y="743"/>
@@ -177,10 +180,14 @@
                     </mxGeometry>
                 </mxCell>
                 <mxCell id="e22" edge="1" parent="1" source="archive" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#64748b;fontColor=#334155;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="knowledge" value="Publish knowledge">
-                    <mxGeometry relative="1" as="geometry"/>
+                    <mxGeometry relative="1" x="-0.1818" y="13" as="geometry">
+                        <mxPoint as="offset"/>
+                    </mxGeometry>
                 </mxCell>
                 <mxCell id="e27" edge="1" parent="1" source="external" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#64748b;fontColor=#334155;fontSize=11;labelBackgroundColor=#ffffff;whiteSpace=wrap;labelWidth=150;exitX=1;exitY=0.5;entryX=0;entryY=0.25;entryDx=0;entryDy=0;" target="recommendation-discovery" value="Search and retrieve public evidence">
-                    <mxGeometry relative="1" as="geometry"/>
+                    <mxGeometry relative="1" x="-0.4545" y="42" as="geometry">
+                        <mxPoint x="-4" y="-19" as="offset"/>
+                    </mxGeometry>
                 </mxCell>
                 <mxCell id="note" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=13;fontStyle=1;fontColor=#475569;" value="The selected workflow is part of human approval. A confirmed plan becomes a new execution proposal and receives fresh approval." vertex="1">
                     <mxGeometry height="45" width="1500" x="40" y="1910" as="geometry"/>
@@ -490,14 +497,15 @@
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
                 <mxCell id="bs-spark-output" edge="1" parent="1" source="archive" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;exitDx=0;exitDy=0;" target="sparks" value="Save research lead">
-                    <mxGeometry relative="1" x="0.0465" as="geometry">
+                    <mxGeometry relative="1" x="0.5916" y="-10" as="geometry">
+                        <mxPoint as="offset"/>
                         <Array as="points">
                             <mxPoint x="2610" y="633"/>
                             <mxPoint x="2610" y="422"/>
                         </Array>
                     </mxGeometry>
                 </mxCell>
-                <mxCell id="writer" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Writer Assignment + evidence + existing text" vertex="1">
+                <mxCell id="writer" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Writer&lt;br&gt;&lt;span style=&quot;font-size:10px&quot;&gt;+ Illustrator (opt.)&lt;/span&gt;" vertex="1">
                     <mxGeometry height="36" width="100" x="2092.5" y="615" as="geometry"/>
                 </mxCell>
                 <mxCell id="source-material-to-curator" edge="1" parent="1" source="capture" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#64748b;fontColor=#334155;fontSize=11;labelBackgroundColor=#ffffff;jumpStyle=arc;exitX=0.5;exitY=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="curator" value="Archive source material">
@@ -564,13 +572,13 @@
                 <mxCell id="writer-feed-article" edge="1" parent="1" source="writer-feed" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#64748b;fontSize=11;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="publisher-feed" value="Markdown manuscript">
                     <mxGeometry relative="1" as="geometry"/>
                 </mxCell>
-                <mxCell id="writer-feed" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Writer" vertex="1">
+                <mxCell id="writer-feed" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Writer&lt;br&gt;&lt;span style=&quot;font-size:10px&quot;&gt;+ Illustrator (opt.)&lt;/span&gt;" vertex="1">
                     <mxGeometry height="36" width="100" x="1840" y="1488" as="geometry"/>
                 </mxCell>
-                <mxCell id="writer-investigation" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Writer" vertex="1">
+                <mxCell id="writer-investigation" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Writer&lt;br&gt;&lt;span style=&quot;font-size:10px&quot;&gt;+ Illustrator (opt.)&lt;/span&gt;" vertex="1">
                     <mxGeometry height="36" width="100" x="1840" y="1053" as="geometry"/>
                 </mxCell>
-                <mxCell id="writer-worker" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Writer" vertex="1">
+                <mxCell id="writer-worker" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=14;fontColor=#172033;arcSize=12;" value="Writer&lt;br&gt;&lt;span style=&quot;font-size:10px&quot;&gt;+ Illustrator (opt.)&lt;/span&gt;" vertex="1">
                     <mxGeometry height="36" width="100" x="1840" y="938" as="geometry"/>
                 </mxCell>
                 <mxCell id="workbench-results" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;fontColor=#172033;arcSize=12;" value="Workbench&#xa;Result review" vertex="1">

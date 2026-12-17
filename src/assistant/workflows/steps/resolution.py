@@ -141,7 +141,7 @@ async def apply_resolution(self, key, state, decision):
         url = await complete_archives(self, key, current, pending, refresh=True)
     else:
         if pending.result:
-            current.organization = "Existing result, completed under the previous approval:\n" + pending.result.model_dump_json(exclude={"process"})
+            current.organization = "Existing result, completed under the previous approval:\n" + pending.result.history_json()
         if pending.work:
             current.organization += "\nRetained manuscript:\n" + pending.work.content
         if pending.origin:

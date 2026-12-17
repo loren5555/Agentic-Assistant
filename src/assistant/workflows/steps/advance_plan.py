@@ -52,7 +52,7 @@ def accept_plan(self, source: SourceMaterial, item: WorkbenchItem) -> SourceMate
             item.human_instruction, item.result_feedback,
         ] if part),
         proposal=item.proposal.model_dump_json(exclude={"process", "routing_process"}),
-        result=item.result.model_dump_json(exclude={"process"}),
+        result=item.result.history_json(),
         accepted_plan=item.result.plan,
     )
     processor = self.services.processor(source.kind)

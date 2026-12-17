@@ -71,9 +71,9 @@ class LocalSettings(BaseModel):
     investigator_effort: str | None = "medium"
     investigator_timeout_seconds: float = 300
 
-    feed_writer_model: str = 'openai-codex:gpt-6-luna'
+    feed_writer_model: str = 'openai-chatgpt:gpt-6-luna'
     feed_writer_effort: str = 'medium'
-    paper_writer_model: str = 'openai-codex:gpt-6-luna'
+    paper_writer_model: str = 'openai-chatgpt:gpt-6-luna'
     paper_writer_effort: str = 'medium'
     writer_model: str | None = None
     writer_effort: str | None = None

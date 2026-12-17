@@ -315,7 +315,7 @@ class OpenReviewSource:
         item = content(submission)
         limitations = (
             [
-                "Public discussion snapshot is partial because its retrieval budget was reached"
+                "受读取额度限制，仅取得部分公开讨论。"
             ]
             if limited
             else []
@@ -330,10 +330,10 @@ class OpenReviewSource:
             full_text=False,
             text=str(item.get("abstract") or ""),
             source_url=f"https://openreview.net/forum?id={forum}",
-            reading_scope="original abstract and public review thread; PDF not read",
+            reading_scope="原始摘要和公开评审讨论，未读论文 PDF",
             discussions=discussions,
             discussion_limitations=limitations,
             limitations=[
-                "The original paper PDF has not been retrieved by this API tool"
+                "此接口未获取论文原始 PDF。"
             ],
         )

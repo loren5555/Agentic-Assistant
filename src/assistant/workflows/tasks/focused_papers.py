@@ -18,6 +18,7 @@ from assistant.components.recommendations.focused import (
 )
 from assistant.components.recommendations.focused_queries import focused_queries, public_search_group, query_key
 from logger import get_logger, trace_call
+from plugins._shared.chatgpt import ChatGPTAuthError
 from plugins.recommendations.sources.aminer import recommend
 
 
@@ -143,6 +144,8 @@ async def plan_focused_queries(self, day: str, context: FocusedIdeaContext):
     try:
         plan = await self.services.recommender.plan_focused_search(context)
         groups = plan.groups
+    except ChatGPTAuthError:
+        raise
     except Exception as error:
         logger.warning("Could not plan focused search: %s.", type(error).__name__)
         observation["error_type"] = type(error).__name__
@@ -358,6 +361,8 @@ async def _read_lead(self, day, context, raw_candidate, source, seen, checked, f
                 or not any(anchor in " ".join(note.split()) for note in idea_notes)):
             failures.append("assessment")
             return None
+    except ChatGPTAuthError:
+        raise
     except Exception as exc:
         failures.append("assessment")
         logger.warning("Focused paper assessment unavailable: %s.", type(exc).__name__)

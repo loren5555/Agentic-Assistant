@@ -6,13 +6,13 @@ import asyncio
 
 from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.messages import ModelMessagesTypeAdapter
-from pydantic_ai.models import infer_model
 from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 
 from assistant.components.coordination.router.models import RouterDecision, RouterInput
 from assistant.components.coordination.router.prompt import ROUTER_INSTRUCTIONS, validate_decision
 from assistant.components.coordination.router.protocol import RouterProtocol
 from logger import get_logger, trace_call
+from plugins._shared.chatgpt import resolve_model
 from plugins._shared.local.observe import run_agent
 from assistant.runtime.records import ExecutionProcess
 from plugins._shared.local.config import LocalSettings
@@ -40,8 +40,7 @@ class DecisionRouter(RouterProtocol):
         self.timeout_seconds = settings.timeout_seconds
         self.logger = get_logger("plugins.coordination.router.local")
 
-        # The openai-codex provider owns subscription authentication; no CLI runs.
-        model = infer_model(self.model)
+        model = resolve_model(self.model)
         model_settings = OpenAIResponsesModelSettings()
         if self.effort is not None:
             model_settings["openai_reasoning_effort"] = self.effort

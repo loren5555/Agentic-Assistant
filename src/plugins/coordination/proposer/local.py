@@ -7,7 +7,6 @@ import json
 
 from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.messages import ModelMessagesTypeAdapter
-from pydantic_ai.models import infer_model
 from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 
 from assistant.components.data.sources.models import SourceMaterial
@@ -18,6 +17,7 @@ from assistant.components.coordination.proposer.protocol import ProposerProtocol
 from assistant.runtime.records import ExecutionProcess
 from assistant.runtime.agent_context import current_instructions, writing_guidance, task_guidance
 from logger import get_logger, trace_call
+from plugins._shared.chatgpt import resolve_model
 from plugins._shared.local.observe import run_agent
 from plugins._shared.local.config import LocalSettings
 from plugins.data.workspace.notion import Workspace
@@ -95,7 +95,7 @@ class Proposer(ProposerProtocol):
         self.settings = LocalSettings.model_validate(options)
         self.logger = get_logger("plugins.coordination.proposer.local")
 
-        model = infer_model(self.settings.proposer_model)
+        model = resolve_model(self.settings.proposer_model)
         model_settings = OpenAIResponsesModelSettings()
         if self.settings.proposer_effort is not None:
             model_settings["openai_reasoning_effort"] = self.settings.proposer_effort

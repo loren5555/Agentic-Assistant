@@ -37,6 +37,7 @@ class ProviderSettings(BaseModel):
     worker: str = "local"
     curator: str = "local"
     writer: str | None = None
+    illustrator: str = "codex"
     briefs: str = "local"
     feed: str = "notion"
     discovery_pool: str = "notion"

@@ -39,6 +39,7 @@ from assistant.components.recommendations.evidence_reader.models import PaperEvi
 from assistant.runtime.index import WorkIndex
 from assistant.runtime.services import Services
 from logger import get_logger, trace_call
+from plugins._shared.chatgpt import ChatGPTAuthError
 from assistant.components.recommendations.discovery.source_policy import is_public_web_url, primary_candidate
 
 
@@ -386,6 +387,8 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             recommendation.manuscript = manuscript
             if not recommendation.manuscript.ready_to_publish:
                 raise ValueError(recommendation.manuscript.missing_material or "Insufficient material for a standalone article")
+        except ChatGPTAuthError:
+            raise
         except Exception as error:
             self._source_failure(report, candidate.id, error)
             self._reject(report, candidate, f"Article writing failed: {type(error).__name__}: {error}", category)
@@ -562,10 +565,10 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             evidence = await self.services.evidence.read(recommendation.candidate, for_writing=True)
         except Exception as error:
             return original.model_copy(update={"limitations": [*original.limitations,
-                                        f"Expanded source reading failed ({type(error).__name__})."]})
+                                        f"扩展阅读失败（{type(error).__name__}）。"]})
         if not evidence.primary_source or not evidence.text.strip():
             return original.model_copy(update={"limitations": [*original.limitations,
-                                    evidence.failure or "Expanded reading supplied no accessible primary material."]})
+                                    evidence.failure or "扩展阅读未能取得可读的一手材料。"]})
         if original.full_text and not evidence.full_text:
             return original
         if getattr(original, "evidence_depth", None) == "substantive" and not (
@@ -583,9 +586,12 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
     async def write_feed(self, recommendation: Recommendation):
         from assistant.components.execution.writer.models import WritingRequest
         assessment = recommendation.assessment
-        requirements = f"{COLUMN_PURPOSES[assessment.category]}\n\n{assessment.reason}"
+        requirements = (
+            "默认以简体中文撰写正文、摘要和图注，保留原题和技术术语。\n\n"
+            f"{COLUMN_PURPOSES[assessment.category]}\n\n{assessment.reason}"
+        )
         if question := getattr(assessment, "research_question", ""):
-            requirements += f"\n\nAddress this research question. {question}"
+            requirements += f"\n\n请回答以下研究问题。\n{question}"
         request = WritingRequest(
             title=recommendation.candidate.title, format="feed",
             requirements=requirements,
@@ -594,6 +600,8 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
         )
         try:
             return await self.services.writer.write(request)
+        except ChatGPTAuthError:
+            raise
         except Exception as error:
             return f"{type(error).__name__}: {error}"
 

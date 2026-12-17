@@ -4,6 +4,7 @@ import re
 from urllib.parse import urlsplit
 
 from plugins._shared.notion.client import Client
+from plugins._shared.notion.illustrations import illustration_file
 from logger import get_logger
 
 logger = get_logger("plugins._shared.notion.markdown")
@@ -11,12 +12,13 @@ logger = get_logger("plugins._shared.notion.markdown")
 UNKNOWN_BLOCK = re.compile(r'<unknown\b[^>]*\burl="([^"]*)"[^>]*\s*/>')
 
 
-def page_markdown(client: Client, page_id: str) -> str:
+def page_markdown(client: Client, page_id: str, *, for_update: bool = False) -> str:
     """Read page text and resolve links omitted by the Markdown API.
 
     Args:
         client: Connection owned by the surrounding operation.
         page_id: Page to read.
+        for_update: Preserve exact managed embed markup for Markdown content matching.
 
     Returns:
         Captured Markdown, including links or explicit unavailable-preview notices.
@@ -28,11 +30,11 @@ def page_markdown(client: Client, page_id: str) -> str:
     if response["truncated"] and not missing:
         raise ValueError(f"Notion Markdown is truncated without recoverable block IDs: {page_id}")
 
-    # Notion may emit bookmark placeholders without listing their IDs as missing.
+    # Notion may emit bookmark or embed placeholders without listing their IDs as missing.
     # Only resolve unlisted IDs from Notion block links on the requested page.
     block_ids = {block_id.replace("-", "").lower(): block_id for block_id in missing}
     for match in UNKNOWN_BLOCK.finditer(content):
-        if not re.search(r'\salt="bookmark"', match[0]):
+        if not re.search(r'\salt="(?:bookmark|embed)"', match[0]):
             continue
         link = urlsplit(match[1])
         key = link.fragment.replace("-", "").lower()
@@ -44,6 +46,9 @@ def page_markdown(client: Client, page_id: str) -> str:
     replacements = {}
     for key, block_id in block_ids.items():
         block = client.blocks.retrieve(block_id=block_id)
+        if block["type"] == "embed" and illustration_file(block["embed"].get("url", "")):
+            replacements[key] = None if for_update else "（交互图）"
+            continue
         if block["type"] == "bookmark" and block["bookmark"].get("url"):
             bookmark = block["bookmark"]
             caption = "".join(part["plain_text"] for part in bookmark.get("caption", []))
@@ -73,12 +78,15 @@ def page_markdown(client: Client, page_id: str) -> str:
         key = match.group(1).rsplit("#", 1)[-1].replace("-", "").lower()
         if key in replacements:
             resolved.add(key)
-            return replacements[key]
-        return match.group(0)
+            return replacements[key] or match.group(0)
+        raise ValueError(f"Unresolved Notion Markdown block: {page_id}")
 
     content = UNKNOWN_BLOCK.sub(replace_preview, content)
-    if resolved != replacements.keys() or "<unknown " in content:
+    if resolved != replacements.keys() or "<unknown " in UNKNOWN_BLOCK.sub("", content):
         raise ValueError(f"Unresolved Notion Markdown blocks remain: {page_id}")
+    if not for_update:
+        content = re.sub(r'<embed\b[^>]*src="([^"]+)"[^>]*(?:/>|>.*?</embed>)',
+                         lambda m: "（交互图）" if illustration_file(m[1]) else m[0], content)
     logger.debug("Notion Markdown read: characters=%d linked_blocks=%d.", len(content), len(resolved),
                  extra={"details": {"page": page_id}})
     return content

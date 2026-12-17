@@ -53,6 +53,9 @@ class CodexSettings(BaseModel):
     investigator_effort: str | None = None
     investigator_timeout_seconds: float = 300
 
+    illustrator_model: str = "gpt-6.3-astra"
+    illustrator_effort: str = "high"
+    illustrator_timeout_seconds: float = Field(default=300, gt=0)
     writer_model: str | None = None
     writer_effort: str | None = "medium"
     writer_timeout_seconds: float = Field(default=300, gt=0)

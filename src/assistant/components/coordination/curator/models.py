@@ -1,6 +1,7 @@
 """Reusable outcomes extracted from human-accepted work."""
 
 from typing import Literal
+from assistant.components.execution.illustrator.models import Illustration
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
@@ -35,13 +36,14 @@ class RetainedArtifact(BaseModel):
     target_version: SkipJsonSchema[PageVersion | None] = Field(default=None, exclude_if=lambda v: v is None)
     target_revision: SkipJsonSchema[str] = Field(default="", exclude_if=lambda v: not v)
     summary: SkipJsonSchema[str] = Field(default="", exclude_if=lambda v: not v)
+    illustrations: SkipJsonSchema[list[Illustration]] = Field(default_factory=list, exclude_if=lambda v: not v)
     evidence_level: SkipJsonSchema[str | None] = Field(default=None, exclude_if=lambda v: v is None)
     target_idea_page_id: str | None = Field(default=None, exclude_if=lambda value: value is None, description="Existing Idea receiving this finding, or null for a new entry.")
 
     @property
     def context_data(self) -> dict:
         """Describe a work without its publication concurrency tokens."""
-        return self.model_dump(exclude={"target_version", "target_revision"})
+        return self.model_dump(exclude={"target_version", "target_revision", "illustrations"})
 
     @model_validator(mode="after")
     def validate_destination(self) -> "RetainedArtifact":

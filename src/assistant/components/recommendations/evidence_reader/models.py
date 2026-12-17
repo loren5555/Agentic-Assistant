@@ -191,7 +191,7 @@ class PaperEvidence(BaseModel):
     source_url: str
     failure: str = ""
     quality: SourceQuality = Field(default_factory=SourceQuality)
-    reading_scope: str = "partial text"
+    reading_scope: str = "部分原文"
     summary: str = ""
     figure: PaperFigure | None = None
     limitations: list[str] = Field(default_factory=list)
