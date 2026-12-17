@@ -37,6 +37,8 @@ STEPS = {
     "brief_source": ("摘要来源材料", "Source Briefer"),
     "publish_source_brief": ("归档来源摘要", "Information Publisher"),
     "organize_source": ("整理来源材料", "Information Organizer"),
+    "select_project_reviews": ("选择在研 Idea 与项目", "Project Steward"),
+    "read_review_evidence": ("查找相关提案与研究材料", "Project Steward"),
     "read_project_context": ("读取项目目标与任务", "Project Steward"),
     "plan_project_event": ("判断材料与项目的关系", "Project Steward"),
     "apply_project_plan": ("保存项目更新和人工任务", "Project Steward"),
@@ -69,6 +71,8 @@ STEPS = {
     "assess_focused_paper": ("判断论文对问题的帮助", "Recommender"),
     "should_refresh_focused_papers": ("检查今日 Idea 论文简报", "Idea 论文简报"),
     "save_focused_papers": ("保存 Idea 论文简报", "Idea 论文简报"),
+    "sync_focused_dashboard": ("核验 Notion 简报", "Notion Dashboard"),
+    "sync_focused_research_feed": ("同步简报归档", "Focused Research Feed"),
 }
 TRACE_FIELDS = {
     "research_brainstorm": "process", "assess_brainstorm": "process",

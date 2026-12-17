@@ -30,6 +30,10 @@ runtime:
   # The browser saves online edits here. Compact cron strings remain supported.
   # Full form: {cron: "0 0 7 * * *", timezone: Asia/Shanghai, enabled: false}
   schedules:
+    review-projects:
+      cron: "0 0 11 * * 6"
+      timezone: Asia/Shanghai
+      enabled: false
     recommend-papers-deep: "0 0 7 * * 0"  # Sunday 07:00, Asia/Shanghai.
     recommend-papers-light: "0 0 7 * * 1-6"  # Other six days; same daily edition.
   recommendations:

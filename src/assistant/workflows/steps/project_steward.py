@@ -9,7 +9,9 @@ from typing import TYPE_CHECKING
 from dbos import DBOS, SetWorkflowAttributes
 
 from assistant.components.coordination.curator.models import RetainedArtifact
-from assistant.components.coordination.project_steward.models import ProjectContext, ProjectContextChanged, ProjectEvent, ProjectPlan
+from assistant.components.coordination.project_steward.models import (
+    ProjectContext, ProjectContextChanged, ProjectEvent, ProjectPlan, ReviewSourceChanged,
+)
 from assistant.components.coordination.resolver import source_is_current
 from assistant.components.data.sources.models import SourceMaterial
 from assistant.components.data.workbench.models import WorkbenchItem
@@ -244,7 +246,10 @@ def read_project_context(
 ) -> ProjectContext | None:
     if source and not source_is_current(self, source):
         return None
-    return store_for(self, destination).read_context(event)
+    try:
+        return store_for(self, destination).read_context(event)
+    except ReviewSourceChanged:
+        return None
 
 
 @DBOS.step(name="ProposalWorkflows.plan_project_event")
@@ -269,6 +274,8 @@ def apply_project_plan(
         return {"status": "source_changed"}
     try:
         result = store_for(self, destination).apply_plan(context, plan)
+    except ReviewSourceChanged:
+        return {"status": "source_changed"}
     except ProjectContextChanged:
         # The store only reports this before making any effects. For uncertain
         # writes let DBOS recover the same plan against durable Notion keys.

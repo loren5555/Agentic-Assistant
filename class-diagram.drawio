@@ -1848,4 +1848,278 @@
       </root>
     </mxGraphModel>
   </diagram>
+  <diagram id="uml-06" name="06 Decisions and projects">
+    <mxGraphModel grid="1" page="1" pageWidth="1520" pageHeight="862" pageScale="1">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=26;fontStyle=1;fontColor=#334155;fillColor=none;strokeColor=none;" value="06 Decisions and projects">
+          <mxGeometry as="geometry" x="40" y="18" width="500" height="36" />
+        </mxCell>
+        <mxCell id="desc" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=15;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="After routing, Writer explains the decision for review. Project maintenance and read-only research context have independent contracts.">
+          <mxGeometry as="geometry" x="40" y="61" width="1440" height="24" />
+        </mxCell>
+        <mxCell id="key" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=14;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="Selected members    /    … omits parameters    /    ? optional    /    [*] many">
+          <mxGeometry as="geometry" x="40" y="814" width="1000" height="26" />
+        </mxCell>
+        <mxCell id="line5" parent="1" edge="1" style="rounded=0;edgeStyle=none;strokeWidth=1.5;strokeColor=#64748b;dashed=0;startArrow=none;startFill=1;endArrow=open;endFill=0;endSize=10;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="645" y="37" />
+            <mxPoint as="targetPoint" x="698" y="37" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ka" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=14;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="Holds">
+          <mxGeometry as="geometry" x="710" y="24" width="106" height="26" />
+        </mxCell>
+        <mxCell id="line7" parent="1" edge="1" style="rounded=0;edgeStyle=none;strokeWidth=1.5;strokeColor=#64748b;dashed=1;startArrow=none;startFill=1;endArrow=open;endFill=0;endSize=10;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="815" y="37" />
+            <mxPoint as="targetPoint" x="868" y="37" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="kd" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=14;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="Uses">
+          <mxGeometry as="geometry" x="880" y="24" width="106" height="26" />
+        </mxCell>
+        <mxCell id="line9" parent="1" edge="1" style="rounded=0;edgeStyle=none;strokeWidth=1.5;strokeColor=#64748b;dashed=0;startArrow=none;startFill=1;endArrow=block;endFill=0;endSize=10;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="985" y="37" />
+            <mxPoint as="targetPoint" x="1038" y="37" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="kg" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=14;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="Extends">
+          <mxGeometry as="geometry" x="1050" y="24" width="106" height="26" />
+        </mxCell>
+        <mxCell id="line11" parent="1" edge="1" style="rounded=0;edgeStyle=none;strokeWidth=1.5;strokeColor=#64748b;dashed=1;startArrow=none;startFill=1;endArrow=block;endFill=0;endSize=10;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1155" y="37" />
+            <mxPoint as="targetPoint" x="1208" y="37" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="kr" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=14;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="Implements">
+          <mxGeometry as="geometry" x="1220" y="24" width="106" height="26" />
+        </mxCell>
+        <mxCell id="line13" parent="1" edge="1" style="rounded=0;edgeStyle=none;strokeWidth=1.5;strokeColor=#64748b;dashed=0;startArrow=diamond;startFill=1;endArrow=open;endFill=0;endSize=10;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1325" y="37" />
+            <mxPoint as="targetPoint" x="1378" y="37" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="kc" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=14;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="Owns">
+          <mxGeometry as="geometry" x="1390" y="24" width="106" height="26" />
+        </mxCell>
+        <mxCell id="00" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
+          <mxGeometry as="geometry" x="40" y="110" width="315" height="178" />
+        </mxCell>
+        <mxCell id="00tag" parent="00" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="«workflow»">
+          <mxGeometry as="geometry" x="1" y="1" width="313" height="21" />
+        </mxCell>
+        <mxCell id="00name" parent="00" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="WorkbenchWorkflows">
+          <mxGeometry as="geometry" x="1" y="22" width="313" height="29" />
+        </mxCell>
+        <mxCell id="00sep1" parent="00" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
+          <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
+        </mxCell>
+        <mxCell id="00body1" parent="00" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="select_action(…) : Proposal&#10;open_resolution(…) : str&#10;publish_proposal(…) : WorkbenchItem">
+          <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
+        </mxCell>
+        <mxCell id="10" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
+          <mxGeometry as="geometry" x="415" y="110" width="315" height="178" />
+        </mxCell>
+        <mxCell id="10tag" parent="10" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="«workflow step helper»">
+          <mxGeometry as="geometry" x="1" y="1" width="313" height="21" />
+        </mxCell>
+        <mxCell id="10name" parent="10" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="write_proposal">
+          <mxGeometry as="geometry" x="1" y="22" width="313" height="29" />
+        </mxCell>
+        <mxCell id="10sep1" parent="10" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
+          <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
+        </mxCell>
+        <mxCell id="10body1" parent="10" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="After Router, or for clarification,&#10;retention and conflict resolution&#10;Returns the same scope with review copy">
+          <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
+        </mxCell>
+        <mxCell id="20" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
+          <mxGeometry as="geometry" x="790" y="110" width="315" height="178" />
+        </mxCell>
+        <mxCell id="20tag" parent="20" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="«execution»">
+          <mxGeometry as="geometry" x="1" y="1" width="313" height="21" />
+        </mxCell>
+        <mxCell id="20name" parent="20" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="WriterProtocol">
+          <mxGeometry as="geometry" x="1" y="22" width="313" height="29" />
+        </mxCell>
+        <mxCell id="20sep1" parent="20" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
+          <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
+        </mxCell>
+        <mxCell id="20body1" parent="20" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="write(request) : Manuscript&#10;WritingRequest.format = &quot;proposal&quot;&#10;Text only">
+          <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
+        </mxCell>
+        <mxCell id="30" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
+          <mxGeometry as="geometry" x="1165" y="110" width="315" height="178" />
+        </mxCell>
+        <mxCell id="30tag" parent="30" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="«coordination»">
+          <mxGeometry as="geometry" x="1" y="1" width="313" height="21" />
+        </mxCell>
+        <mxCell id="30name" parent="30" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="Proposal">
+          <mxGeometry as="geometry" x="1" y="22" width="313" height="29" />
+        </mxCell>
+        <mxCell id="30sep1" parent="30" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
+          <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
+        </mxCell>
+        <mxCell id="30body1" parent="30" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="selected_action : ActionCandidate?&#10;review_title : str&#10;review_text : str&#10;review_scope : str&#10;review_references : str [*]">
+          <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
+        </mxCell>
+        <mxCell id="edge0010" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;strokeWidth=1.5;strokeColor=#64748b;dashed=1;endFill=0;endArrow=open;" source="00" target="10">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="edge1020" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;strokeWidth=1.5;strokeColor=#64748b;dashed=1;endFill=0;endArrow=open;" source="10" target="20">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="edge1030" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;strokeWidth=1.5;strokeColor=#64748b;dashed=1;endFill=0;endArrow=open;" source="10" target="30">
+          <mxGeometry as="geometry" relative="1">
+            <Array as="points">
+              <mxPoint x="572" y="326" />
+              <mxPoint x="1322" y="326" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="01" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
+          <mxGeometry as="geometry" x="40" y="364" width="315" height="178" />
+        </mxCell>
+        <mxCell id="01tag" parent="01" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="«review-projects · Notion»">
+          <mxGeometry as="geometry" x="1" y="1" width="313" height="21" />
+        </mxCell>
+        <mxCell id="01name" parent="01" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="ReviewLibrary">
+          <mxGeometry as="geometry" x="1" y="22" width="313" height="29" />
+        </mxCell>
+        <mxCell id="01sep1" parent="01" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
+          <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
+        </mxCell>
+        <mxCell id="01body1" parent="01" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="seeds(…) : dict&#10;event(…) : ProjectEvent?&#10;current(…) : bool">
+          <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
+        </mxCell>
+        <mxCell id="11" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
+          <mxGeometry as="geometry" x="415" y="364" width="315" height="178" />
+        </mxCell>
+        <mxCell id="11tag" parent="11" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="«coordination»">
+          <mxGeometry as="geometry" x="1" y="1" width="313" height="21" />
+        </mxCell>
+        <mxCell id="11name" parent="11" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="ProjectEvent">
+          <mxGeometry as="geometry" x="1" y="22" width="313" height="29" />
+        </mxCell>
+        <mxCell id="11sep1" parent="11" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
+          <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
+        </mxCell>
+        <mxCell id="11body1" parent="11" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="phase = &quot;review&quot;&#10;review_seed : ReviewSource?&#10;evidence : ReviewSource [*]&#10;evidence_truncated : bool">
+          <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
+        </mxCell>
+        <mxCell id="21" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
+          <mxGeometry as="geometry" x="790" y="364" width="315" height="178" />
+        </mxCell>
+        <mxCell id="21tag" parent="21" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="«coordination»">
+          <mxGeometry as="geometry" x="1" y="1" width="313" height="21" />
+        </mxCell>
+        <mxCell id="21name" parent="21" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="ProjectStewardProtocol">
+          <mxGeometry as="geometry" x="1" y="22" width="313" height="29" />
+        </mxCell>
+        <mxCell id="21sep1" parent="21" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
+          <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
+        </mxCell>
+        <mxCell id="21body1" parent="21" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="plan(context) : ProjectPlan&#10;ProjectContext includes a ProjectEvent&#10;and snapshots of current projects">
+          <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
+        </mxCell>
+        <mxCell id="31" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
+          <mxGeometry as="geometry" x="1165" y="364" width="315" height="178" />
+        </mxCell>
+        <mxCell id="31tag" parent="31" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="«project maintenance»">
+          <mxGeometry as="geometry" x="1" y="1" width="313" height="21" />
+        </mxCell>
+        <mxCell id="31name" parent="31" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="WorkbenchWorkflows">
+          <mxGeometry as="geometry" x="1" y="22" width="313" height="29" />
+        </mxCell>
+        <mxCell id="31sep1" parent="31" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
+          <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
+        </mxCell>
+        <mxCell id="31body1" parent="31" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="steward_project_event(…)&#10;read_project_context(…) : ProjectContext&#10;plan_project_event(…) : ProjectPlan&#10;apply_project_plan(…)">
+          <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
+        </mxCell>
+        <mxCell id="edge0111" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;strokeWidth=1.5;strokeColor=#64748b;dashed=1;endFill=0;endArrow=open;" source="01" target="11">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="edge2111" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;strokeWidth=1.5;strokeColor=#64748b;dashed=1;endFill=0;endArrow=open;" source="21" target="11">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="edge3121" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;strokeWidth=1.5;strokeColor=#64748b;dashed=1;endFill=0;endArrow=open;" source="31" target="21">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="02" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
+          <mxGeometry as="geometry" x="40" y="618" width="315" height="178" />
+        </mxCell>
+        <mxCell id="02tag" parent="02" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="«read-only · Notion»">
+          <mxGeometry as="geometry" x="1" y="1" width="313" height="21" />
+        </mxCell>
+        <mxCell id="02name" parent="02" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="NotionResearchContext">
+          <mxGeometry as="geometry" x="1" y="22" width="313" height="29" />
+        </mxCell>
+        <mxCell id="02sep1" parent="02" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
+          <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
+        </mxCell>
+        <mxCell id="02body1" parent="02" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="search(query, limit) : ResearchContext [*]&#10;Reads configured Projects">
+          <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
+        </mxCell>
+        <mxCell id="12" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
+          <mxGeometry as="geometry" x="415" y="618" width="315" height="178" />
+        </mxCell>
+        <mxCell id="12tag" parent="12" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="«data»">
+          <mxGeometry as="geometry" x="1" y="1" width="313" height="21" />
+        </mxCell>
+        <mxCell id="12name" parent="12" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="ResearchContextProtocol">
+          <mxGeometry as="geometry" x="1" y="22" width="313" height="29" />
+        </mxCell>
+        <mxCell id="12sep1" parent="12" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
+          <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
+        </mxCell>
+        <mxCell id="12body1" parent="12" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="search(query, limit) : ResearchContext [*]&#10;No write operations">
+          <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
+        </mxCell>
+        <mxCell id="22" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
+          <mxGeometry as="geometry" x="790" y="618" width="315" height="178" />
+        </mxCell>
+        <mxCell id="22tag" parent="22" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="«data»">
+          <mxGeometry as="geometry" x="1" y="1" width="313" height="21" />
+        </mxCell>
+        <mxCell id="22name" parent="22" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="ResearchContext">
+          <mxGeometry as="geometry" x="1" y="22" width="313" height="29" />
+        </mxCell>
+        <mxCell id="22sep1" parent="22" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
+          <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
+        </mxCell>
+        <mxCell id="22body1" parent="22" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="title : str&#10;url : str&#10;goal : str&#10;text : str&#10;status : str&#10;truncated : bool">
+          <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
+        </mxCell>
+        <mxCell id="32" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
+          <mxGeometry as="geometry" x="1165" y="618" width="315" height="178" />
+        </mxCell>
+        <mxCell id="32tag" parent="32" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="«research consumers»">
+          <mxGeometry as="geometry" x="1" y="1" width="313" height="21" />
+        </mxCell>
+        <mxCell id="32name" parent="32" vertex="1" style="text;html=0;align=center;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=17;fontStyle=1;fontColor=#334155;fillColor=#edf2fa;strokeColor=none;" value="Private research context">
+          <mxGeometry as="geometry" x="1" y="22" width="313" height="29" />
+        </mxCell>
+        <mxCell id="32sep1" parent="32" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
+          <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
+        </mxCell>
+        <mxCell id="32body1" parent="32" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="BrainstormContext&#10;Proposer&#10;Public-source Investigator">
+          <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
+        </mxCell>
+        <mxCell id="edge0212" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;strokeWidth=1.5;strokeColor=#64748b;dashed=1;endFill=0;endArrow=block;" source="02" target="12">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="edge1222" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;strokeWidth=1.5;strokeColor=#64748b;dashed=1;endFill=0;endArrow=open;" source="12" target="22">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="edge3222" parent="1" edge="1" style="edgeStyle=orthogonalEdgeStyle;strokeWidth=1.5;strokeColor=#64748b;dashed=1;endFill=0;endArrow=open;" source="32" target="22">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
 </mxfile>

@@ -51,7 +51,7 @@ def accept_plan(self, source: SourceMaterial, item: WorkbenchItem) -> SourceMate
             "within its stated scope and limits, for fresh approval before execution.",
             item.human_instruction, item.result_feedback,
         ] if part),
-        proposal=item.proposal.model_dump_json(exclude={"process", "routing_process"}),
+        proposal=item.proposal.scope_json(),
         result=item.result.history_json(),
         accepted_plan=item.result.plan,
     )

@@ -230,6 +230,14 @@ def _historical_query(candidates, source, planned):
     return terms, ideas
 
 
+def _failure_detail(obj):
+    return " · ".join(filter(None, (
+        clean(obj.get("error_type")),
+        f"HTTP {obj['http_status']}" if isinstance(obj.get("http_status"), int) else "",
+        f"平台码 {obj['platform_code']}" if isinstance(obj.get("platform_code"), int) else "",
+    )))
+
+
 def _idea_search(value, planned):
     candidates, failure = value[:2]
     obj = values(value[2]) if len(value) > 2 else {}
@@ -252,7 +260,7 @@ def _idea_search(value, planned):
     if obj.get("status") == "skipped" or failure == "planning":
         summary = f"{source}未调用。{SKIP_REASONS.get(obj.get('reason'), SKIP_REASONS['invalid_query'])}"
     elif obj.get("status") == "failed" or failure:
-        reason = clean(obj.get("error_type"))
+        reason = _failure_detail(obj)
         summary = f"{source}检索失败。" if not reason else f"{source}检索失败（{reason}）。"
     elif candidates:
         summary = f"{source}找到 {len(candidates)} 篇候选论文。"
@@ -332,6 +340,15 @@ def build_report(name, value, lines, errors, *, following=None, fallback_idea=No
         subject, work = "", report(summary)
     elif name == "save_focused_papers" and checkpoint == "saved":
         subject, work = _idea_edition(value)
+    elif name in {"sync_focused_dashboard", "sync_focused_research_feed"}:
+        obj = values(value)
+        if obj.get("status") == "verified":
+            summary = "Notion 简报已核验。" if name == "sync_focused_dashboard" else f"本次归档 {obj['archived']} 期。"
+        elif obj.get("status") == "unverified":
+            summary = "同步未确认。" + _failure_detail(obj)
+        else:
+            summary = "未执行同步或历史检查点未保存同步结果。"
+        subject, work = clean(obj.get("day")), report(summary)
     elif name == "save_report" and "edition_columns" in values(value):
         subject, work = _recommendation_edition(value)
     elif name in {"read", "read_focused_evidence", "prepare_article"} and "primary_source" in values(value):

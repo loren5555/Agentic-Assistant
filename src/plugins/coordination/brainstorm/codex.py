@@ -43,6 +43,7 @@ class Brainstorm:
                 **codex_tools(self.settings.tools.brainstorm, self.research_options),
             )
             sources = {note.url for note in [context.seed, *context.history]}
+            sources.update(item.url for item in getattr(context, "research_context", []))
             private_hosts = {urlsplit(url).hostname for url in sources}
             for item in report.candidates:
                 if not sources.intersection(item.evidence):

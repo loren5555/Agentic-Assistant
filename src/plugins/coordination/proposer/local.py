@@ -9,6 +9,7 @@ from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.messages import ModelMessagesTypeAdapter
 from pydantic_ai.models.openai import OpenAIResponsesModelSettings
 
+from assistant.components.data.research_context import ResearchContextProtocol
 from assistant.components.data.sources.models import SourceMaterial
 from assistant.components.coordination.brainstorm.models import BrainstormContext, ExplorationReport
 from assistant.components.coordination.proposer.assessment import ReportAssessment
@@ -86,12 +87,14 @@ class Proposer(ProposerProtocol):
         logger: Role progress logger.
     """
 
-    def __init__(self, options: Mapping[str, object], *, workspace: Workspace | None = None):
+    def __init__(self, options: Mapping[str, object], *, workspace: Workspace | None = None,
+                 research_context: ResearchContextProtocol | None = None):
         """Configure the proposal drafting model.
 
         Args:
             options: Local model settings from YAML configuration.
         """
+        self.research_context = research_context
         self.settings = LocalSettings.model_validate(options)
         self.logger = get_logger("plugins.coordination.proposer.local")
 
@@ -127,7 +130,8 @@ Use the human's language and one-based candidate numbers. Omit weak/redundant/un
         prompt = json.dumps({"seed": context.seed.model_dump(), "history": [
             {"title": n.title, "collection": n.collection, "url": n.url, "page_id": n.page_id}
             for n in context.history
-        ], "report": report.model_dump(exclude={"process"})}, ensure_ascii=False)
+        ], "research_context": [item.model_dump() for item in getattr(context, "research_context", [])],
+            "report": report.model_dump(exclude={"process"})}, ensure_ascii=False)
         self.logger.info("kind=agent provider=local Assessing exploration report: title=%r candidates=%d.",
                          context.seed.title, len(report.candidates))
         async with asyncio.timeout(self.settings.proposer_timeout_seconds) as deadline, self.assessor:
@@ -156,6 +160,13 @@ Use the human's language and one-based candidate numbers. Omit weak/redundant/un
             Report with source fingerprint, revision number, and process trace.
         """
         material = {"source": source.context_data}
+        if self.research_context:
+            items = await asyncio.to_thread(
+                self.research_context.search, f"{source.title} {source.url} {source.effective_task.objective[:500]}",
+                limit=2,
+            )
+            if items:
+                material["research_context"] = [item.model_dump() for item in items]
 
         prompt = json.dumps(material, ensure_ascii=False)
         self.logger.info("kind=agent provider=local action=draft_proposal Drafting proposal: title=%r model=%s.",

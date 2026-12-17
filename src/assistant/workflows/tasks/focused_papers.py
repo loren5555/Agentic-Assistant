@@ -70,7 +70,7 @@ async def finish_focused_papers(self, day: str) -> None:
 
 
 @DBOS.step(name="ResearchWorkflows.sync_focused_dashboard")
-async def sync_focused_dashboard(self, day: str) -> None:
+async def sync_focused_dashboard(self, day: str) -> dict | None:
     """Publish committed results, including a previously saved edition on a retry."""
     if not _is_today(day):
         return
@@ -81,14 +81,17 @@ async def sync_focused_dashboard(self, day: str) -> None:
         edition = self.index.focused_edition(day)
         if edition is not None:
             await asyncio.to_thread(dashboard.publish, edition)
+            return {"day": day, "status": "verified"}
     except Exception as error:
         status = getattr(error, "status", None)
         logger.warning("Could not sync the Notion focused edition: day=%s error=%s http_status=%s.",
                        day, type(error).__name__, status if isinstance(status, int) else None)
+        return {"day": day, "status": "unverified", "error_type": type(error).__name__,
+                "http_status": status if isinstance(status, int) else None}
 
 
 @DBOS.step(name="ResearchWorkflows.sync_focused_research_feed")
-async def sync_focused_research_feed(self) -> None:
+async def sync_focused_research_feed(self) -> dict | None:
     """Archive saved editions independently from their searches and Dashboard updates."""
     try:
         feed = self.services.focused_research_feed
@@ -97,7 +100,7 @@ async def sync_focused_research_feed(self) -> None:
         editions = self.index.pending_focused_editions(feed.data_source_id)
     except Exception as error:
         logger.warning("Could not read the pending focused archive: error=%s.", type(error).__name__)
-        return
+        return {"status": "unverified", "error_type": type(error).__name__}
 
     failures, first = 0, None
     for edition in editions:
@@ -114,6 +117,8 @@ async def sync_focused_research_feed(self) -> None:
             "Focused Research Feed sync incomplete: pending_editions=%d first_day=%s error=%s http_status=%s.",
             failures, *first,
         )
+        return {"status": "unverified", "pending": failures, "error_type": first[1], "http_status": first[2]}
+    return {"status": "verified", "archived": len(editions)}
 
 
 @DBOS.step(name="ResearchWorkflows.should_refresh_focused_papers")
@@ -193,8 +198,17 @@ async def _search_focused(self, public_topic, day, source, *, topics=None):
             )
         return papers, None, {"status": "completed", "terms": terms}
     except Exception as exc:
-        logger.warning("Focused search unavailable: source=%s error=%s.", source, type(exc).__name__)
-        return [], source, {"status": "failed", "terms": terms, "error_type": type(exc).__name__}
+        # Preserve diagnostic codes without recording response bodies or credentials.
+        observation = {"status": "failed", "terms": terms, "error_type": type(exc).__name__}
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        code = getattr(exc, "platform_code", None)
+        if isinstance(status, int):
+            observation["http_status"] = status
+        if isinstance(code, int):
+            observation["platform_code"] = code
+        logger.warning("Focused search unavailable: source=%s error=%s http_status=%s platform_code=%s.",
+                       source, type(exc).__name__, observation.get("http_status"), observation.get("platform_code"))
+        return [], source, observation
 
 
 @DBOS.step(name="ResearchWorkflows.focused_paper_seen")

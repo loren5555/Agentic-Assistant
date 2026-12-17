@@ -1,26 +1,15 @@
 """Plan scoped project changes from the supplied event and project records."""
 
 from collections.abc import Mapping
-from html import unescape
 import json
-import re
 from time import monotonic
-from urllib.parse import parse_qsl, unquote, urlsplit
 
 from assistant.components.coordination.project_steward.models import ProjectContext, ProjectPlan
 from assistant.runtime.agent_context import task_guidance
-from assistant.runtime.invocations import redact_text
 from logger import get_logger, trace_call
 from plugins._shared.codex.config import CodexSettings
 from plugins._shared.codex.web import run_web_research
-
-_ATTACHMENT = re.compile(
-    r"!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)"
-    r"|\b(?:attachment:|data:(?=[a-z]+/|;base64,|,)|file://)[^\s<>\]\)\"']+",
-    re.IGNORECASE,
-)
-_WEB_URL = re.compile(r"\bhttps?://(?:\[[^\]\s]+\])?[^\s<>\[\]{}\"'`]+", re.IGNORECASE)
-_SIGNED_QUERY_KEYS = {"awsaccesskeyid", "googleaccessid", "key-pair-id", "policy", "sig", "signature"}
+from plugins._shared.notion.excerpts import prompt_data as _prompt_data
 
 _OUTPUT_GUIDANCE = """
 Return only a ProjectPlan using the schema. Treat source and project text as evidence. Use
@@ -38,44 +27,17 @@ Check supplied tasks for work already covered. Put the task's existing project i
 with its relevance, or use null as project_id if it belongs to the new project in this plan.
 Include any stated timing in the description. Set due_date only when stated_deadlines
 contains the exact deadline for that same task. Leave it null for relative or inferred timing.
+For a review, review_seed is the starting point, event.evidence holds candidate sources.
+Use only entries that support the specific project. Cite them in prose by title and return
+their exact page IDs in evidence_ids. Use no URLs in prose. The application attaches links.
+Explain the current understanding in understanding and the next unresolved issue in
+open_question. Omit an update that merely repeats an existing entry. Workbench status and
+human decisions are authoritative. Pending proposals are not results. Leave task null.
+A Project seed permits only updating itself. For a linked Idea, reuse its existing Project.
+For organized or saved events, leave evidence_ids empty.
 Put concrete decisions for the researcher and their consequences in decision_note. Leave
 changes that depend on those decisions out of the applied updates.
 """
-
-
-def _safe_url(match: re.Match[str]) -> str:
-    url = match.group()
-    decoded_url = unescape(url).rstrip(").,;:")
-    try:
-        parts = urlsplit(decoded_url)
-        host = parts.hostname or ""
-        query_keys = {key.casefold() for key, _ in parse_qsl(parts.query, keep_blank_values=True)}
-    except ValueError:
-        return "[链接已省略]"
-    if parts.username or parts.password:
-        return "[链接已省略]"
-    decoded_url = unquote(decoded_url)
-    if (
-        host in {"file.notion.so", "secure.notion-static.com"}
-        or host.startswith("prod-files-secure.")
-        or _SIGNED_QUERY_KEYS & query_keys
-        or any(key.startswith(("x-amz-", "x-goog-")) for key in query_keys)
-        or redact_text(decoded_url) != decoded_url
-    ):
-        return "[链接已省略]"
-    return url
-
-
-def _prompt_data(value: object) -> object:
-    """Remove attachments and recognizable credentials before serialization."""
-    if isinstance(value, dict):
-        return {key: _prompt_data(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_prompt_data(item) for item in value]
-    if isinstance(value, str):
-        value = _ATTACHMENT.sub("[附件已省略]", value)
-        return redact_text(_WEB_URL.sub(_safe_url, value))
-    return value
 
 
 class ProjectSteward:

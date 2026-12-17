@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 JobName = Literal[
     "brainstorm-material",
     "brainstorm-idea",
+    "review-projects",
     "propose-tasks",
     "organize-papers",
     "organize-articles",
@@ -55,19 +56,20 @@ class JobSubmission(BaseModel):
         if self.page is not None and self.job not in {
             "brainstorm-material",
             "brainstorm-idea",
+            "review-projects",
             "organize-papers",
             "organize-articles",
         }:
             raise ValueError(
-                "page is supported only for organize-papers, organize-articles and BrainStorm jobs"
+                "page is supported only for review-projects, organize-papers, organize-articles and BrainStorm jobs"
             )
-        if self.page is not None and self.job in {"brainstorm-material", "brainstorm-idea"}:
+        if self.page is not None and self.job in {"brainstorm-material", "brainstorm-idea", "review-projects"}:
             try:
                 UUID(self.page)
             except ValueError:
                 raise ValueError(
                     "--page requires a Notion page ID (32 hexadecimal digits, with or without hyphens). "
-                    "Omit --page to let BrainStorm choose a starting point."
+                    "Omit --page to let the workflow choose a starting point."
                 ) from None
         return self
 

@@ -17,6 +17,7 @@ from assistant.components.coordination.proposer.models import Proposal
 from assistant.components.coordination.router.actions import AMINER_RESEARCH, CODEX_EXPERIMENT, EXECUTION_ACTIONS
 from assistant.components.coordination.router.models import ActionCandidate, RouterInput
 from assistant.components.coordination.router.prompt import validate_decision
+from assistant.workflows.steps.proposal_review import write_proposal
 from logger import get_logger, trace_call
 
 
@@ -32,6 +33,13 @@ async def select_action(self, source: SourceMaterial, proposal: Proposal) -> Pro
     Returns:
         A proposal with the selected capability and actual routing telemetry.
     """
+    # Keep the historical step sequence. Publication retries reuse the complete review.
+    routed = await route(self, source, proposal)
+    return await write_proposal(self.services, source, routed)
+
+
+async def route(self, source: SourceMaterial, proposal: Proposal) -> Proposal:
+    """Select only the execution capability, leaving presentation to the Writer."""
     if proposal.kind == "clarification":
         return proposal
     if proposal.kind == "retention":

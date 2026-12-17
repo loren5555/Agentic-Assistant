@@ -34,12 +34,24 @@ class Proposal(BaseModel):
     deliverable_format: Literal["direct", "report", "paper", "knowledge"] = Field(
         default="direct", description="Choose report, paper or knowledge when the approved task delivers a standalone article; direct for answers, plans and operational results.")
     questions: list[str] = Field(default_factory=list)
+    # Presentation only. Keep this outside the model schema and executable context.
+    review_title: SkipJsonSchema[str] = Field(default="", exclude_if=lambda v: not v)
+    review_text: SkipJsonSchema[str] = Field(default="", exclude_if=lambda v: not v)
+    review_scope: SkipJsonSchema[str] = Field(default="", exclude_if=lambda v: not v)
+    review_evidence: SkipJsonSchema[str] = Field(default="", exclude_if=lambda v: not v)
+    review_references: SkipJsonSchema[list[str]] = Field(default_factory=list, exclude_if=lambda v: not v)
     selected_action: SkipJsonSchema[ActionCandidate | None] = None
     execution_plan: SkipJsonSchema[ExecutionPlan | None] = None
     routing_process: SkipJsonSchema[ExecutionProcess | None] = None
     source_fingerprint: SkipJsonSchema[str] = ""
     version: SkipJsonSchema[int] = 1
     process: SkipJsonSchema[ExecutionProcess | None] = None
+
+    def scope_json(self) -> str:
+        """Keep approval identity and reusable task history independent of review prose."""
+        return self.model_dump_json(exclude={
+            "process", "routing_process", "review_title", "review_text", "review_scope", "review_evidence", "review_references",
+        })
 
     @property
     def context_data(self) -> dict:

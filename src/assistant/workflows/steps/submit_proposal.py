@@ -88,10 +88,10 @@ async def complete_archives(self, key, source, pending, *, refresh=False):
                 retained = PendingWork(work=assignment, remaining=assignments[offset+1:], archives=archives,
                                        position=position, propose=propose)
                 if refresh:
-                    return await self.open_resolution(key, latest, retained, str(exc))
+                    return await self.open_resolution(key, latest, retained, str(exc), previous=source)
                 decision = await self.resolve_source_change(latest, assignment)
                 if decision.action == "ask":
-                    return await self.open_resolution(key, latest, retained, decision.reason)
+                    return await self.open_resolution(key, latest, retained, decision.reason, previous=source)
                 if decision.action == "new_proposal":
                     latest.organization = decision.reason
                     if archives:
@@ -113,11 +113,11 @@ async def complete_archives(self, key, source, pending, *, refresh=False):
             latest.organization = source.organization
             continuation.needs_destination = isinstance(exc, DestinationUnavailable)
             if refresh or continuation.needs_destination:
-                return await self.open_resolution(key, latest, continuation, str(exc))
+                return await self.open_resolution(key, latest, continuation, str(exc), previous=source)
             if not isinstance(exc, TargetChanged):
                 decision = await self.resolve_source_change(latest, work)
                 if decision.action == "ask":
-                    return await self.open_resolution(key, latest, continuation, decision.reason)
+                    return await self.open_resolution(key, latest, continuation, decision.reason, previous=source)
                 if decision.action == "new_proposal":
                     latest.organization = decision.reason + "\nExisting manuscript:\n" + work.content
                     if archives:

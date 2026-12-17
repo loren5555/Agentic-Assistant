@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from hashlib import sha256
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from uuid import UUID
 
@@ -43,6 +44,11 @@ def notion_page_id(value: str | None) -> str | None:
             if match:
                 return uuid(match[1])
     return None
+
+
+def review_key(page_id: str) -> str:
+    """Keep the same Notion creation key for every review of a seed."""
+    return "project-steward:" + sha256(f"review:{page_id}".encode()).hexdigest()
 
 
 def reference(value: str | None) -> str | None:

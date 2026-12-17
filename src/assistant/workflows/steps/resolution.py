@@ -5,6 +5,8 @@ receipts and any completed execution result beside the resolution card. A later
 Workbench pass consumes that continuation without invoking the original worker.
 """
 
+from difflib import unified_diff
+
 from dbos import DBOS
 from pydantic import BaseModel, Field
 from assistant.components.coordination.curator.models import RetainedArtifact
@@ -15,6 +17,8 @@ from assistant.components.data.workbench.models import WorkbenchItem
 from assistant.components.execution.task_worker.models import TaskResult
 from assistant.runtime.records import digest
 from assistant.workflows.steps.project_steward import link_stewarded_proposal, steward_saved
+from assistant.components.coordination.proposer.review import concise
+from assistant.workflows.steps.proposal_review import write_proposal
 from logger import get_logger
 
 logger = get_logger("workflows.resolution")
@@ -43,8 +47,105 @@ async def resolve_source_change(self, source, work):
     return await self.services.resolver.decide(source, work)
 
 
+def resolution_scope(pending: PendingWork) -> str:
+    """Describe the actual branches of apply_resolution without granting new approval."""
+    origin = pending.origin
+    if pending.needs_destination:
+        return "保留原稿，重新提请确认存放位置。"
+    if pending.work and not origin:
+        return "按最新材料整合保留稿，继续未完成的归档。"
+    fresh = "结合现有工作和最新要求重新提案，执行前另行审批。"
+    if pending.work and origin and origin.curation:
+        return "未补充指示且原授权与来源仍有效时继续剩余归档。否则" + fresh
+    if pending.result and origin and origin.status == "Open" and origin.human_review in {"Approved", "Submit External Result"}:
+        return "未补充指示且原授权与来源仍有效时提交已有结果供验收。否则" + fresh
+    return fresh
+
+
+def comparison(before: SourceMaterial | None, after: SourceMaterial | None) -> str:
+    """Show observable source edits, keeping revision changes separate from content evidence."""
+    if before is None or after is None:
+        return "缺少变更前的来源快照，无法核对具体改动。" if before is None else "暂时无法读取当前来源，无法确认具体改动。"
+    edits = []
+    fields = [
+        ("标题", before.title, after.title),
+        ("补充要求", before.supplement, after.supplement),
+        ("任务目标", before.effective_task.objective, after.effective_task.objective),
+        ("正文", before.text, after.text),
+    ]
+    for label, old, new in fields:
+        if old != new:
+            delta = list(unified_diff(old.splitlines(), new.splitlines(), n=0, lineterm=""))[2:]
+            edits.append(label + "变更（− 原文，+ 现文）\n" + "\n".join(
+                concise(line, 400) for line in delta[:10] if not line.startswith("@@")))
+    if edits:
+        return "\n\n".join(edits)
+    if before.page_version_ref != after.page_version_ref:
+        return "来源版本记录有变化，但可核对的标题、正文、任务目标及补充要求一致。无法据此认定研究要求改变。"
+    return "核对时来源版本没有变化，未发现标题、正文、任务目标或补充要求的改动。"
+
+
+def conflict_materials(self, source, previous, pending: PendingWork, reason: str) -> dict:
+    """Read current evidence for review only, keeping the saved continuation untouched."""
+    if previous is not None and previous is not source:
+        # Intake has already read the new source immediately after the conflict.
+        current = source
+    else:
+        try:
+            current = self.read_current_source(source)
+        except Exception:
+            logger.warning("Current source unavailable for conflict comparison.", exc_info=True)
+            current = None
+    origin = pending.origin
+    result = pending.result or (origin.result if origin else None)
+    summary = comparison(previous, current)
+    materials = {"trigger": reason, "previous_source": previous.context_data if previous else None,
+                 "current_source": current.context_data if current else None,
+                 "retained_work": pending.work.context_data if pending.work else None,
+                 "existing_result": result.context_data if result else None,
+                 "published": [entry.model_dump() for entry in pending.archives]}
+    if origin:
+        fields = {"status", "human_review", "human_instruction", "result_review", "result_feedback", "title"}
+        materials["review_at_conflict"] = origin.model_dump(include=fields)
+        materials["original_request"] = origin.proposal.context_data if origin.proposal else None
+        if origin.curation:
+            materials["published"].extend({"url": receipt.url} for receipt in origin.curation.receipts)
+        try:
+            live = self.services.workbench.read_item(origin.page_id)
+            materials["latest_review"] = live.model_dump(include=fields)
+            labels = {"title": "任务标题", "status": "处理状态", "human_review": "审批决定",
+                      "human_instruction": "补充指示", "result_review": "验收决定", "result_feedback": "验收意见"}
+            changed = [f"{label}由「{concise(getattr(origin, name))}」变为「{concise(getattr(live, name))}」"
+                       for name, label in labels.items() if getattr(origin, name) != getattr(live, name)]
+            if changed:
+                summary += "\n\n" + "。".join(changed) + "。"
+            elif origin.document_fingerprint and origin.document_fingerprint != live.document_fingerprint:
+                summary += "\n\n原任务页面的内容发生变化，缺少逐字对照，具体改动待核实。"
+        except Exception:
+            logger.warning("Current review unavailable for conflict comparison.", exc_info=True)
+            summary += "\n\n暂时无法核对原任务的最新审批信息。"
+    if result:
+        status = "此前已验收的成果" if origin and origin.result_review == "Qualified" else "已有工作"
+        summary += f"\n\n{status}：{concise(result.plan.title if result.plan else result.content)}"
+        if origin and origin.result_review == "Qualified":
+            summary += "。建议保留已验收的部分，核对新要求会影响哪些结论后再决定是否补做。"
+    if pending.work:
+        summary += f"\n\n待归档材料：{concise(pending.work.title)}。"
+    if pending.needs_destination:
+        summary += "原定存放位置需要重新确认。"
+    if previous is None:
+        summary += "原操作的发布情况未能确认，建议先查验已有产出。"
+    materials["comparison"] = summary
+    return materials
+
+
 @DBOS.step(name="ProposalWorkflows.open_resolution")
-async def open_resolution(self, key, source, pending: PendingWork, reason: str):
+async def open_resolution(self, key, source, pending: PendingWork, reason: str,
+                          previous: SourceMaterial | None = None, *, missing_history: bool = False):
+    """Save an advisory comparison alongside the original, replayable decision."""
+    if previous is None and not missing_history:
+        previous = source
+    evidence = conflict_materials(self, source, previous, pending, reason)
     title = f"Resolve: {source.title}"
     instruction = ("Integrate the retained draft with the current material."
                    if pending.work and not pending.origin else
@@ -65,7 +166,9 @@ async def open_resolution(self, key, source, pending: PendingWork, reason: str):
     if links:
         reason += "\n\n" + "\n".join(dict.fromkeys(links))
     proposal = Proposal(kind="resolution", title=title, understanding=reason,
-                        reason=instruction, questions=[instruction], version=source.version)
+                        reason=instruction, questions=[instruction], version=source.version,
+                        review_references=list(dict.fromkeys(links)), review_scope=resolution_scope(pending))
+    proposal = await write_proposal(self.services, source, proposal, conflict=evidence)
     card = self.services.workbench.submit(source, proposal, DBOS.workflow_id + ":resolution")
     card.proposal = proposal
     state = {"source": source.model_dump(mode="json"), "item": card.model_dump(mode="json"),
@@ -147,8 +250,7 @@ async def apply_resolution(self, key, state, decision):
         if pending.origin:
             current.organization += "\nPrevious Workbench record: " + pending.origin.url
             if pending.origin.proposal:
-                current.organization += "\nOriginal approved scope:\n" + pending.origin.proposal.model_dump_json(
-                    exclude={"process", "routing_process"})
+                current.organization += "\nOriginal approved scope:\n" + pending.origin.proposal.scope_json()
             if pending.origin.curation:
                 current.organization += "\nAlready published:\n" + "\n".join(
                     receipt.url for receipt in pending.origin.curation.receipts)
@@ -231,4 +333,4 @@ async def publish_retained_intake(self, key, source, pending):
 async def inspect_old_intake(self, key, source, operation):
     reason = (f"The unfinished operation {operation} used an older application version. "
               "Its publication history could not be confirmed. Inspect the existing outputs before continuing.")
-    return await self.open_resolution(key, source, PendingWork(), reason)
+    return await self.open_resolution(key, source, PendingWork(), reason, missing_history=True)

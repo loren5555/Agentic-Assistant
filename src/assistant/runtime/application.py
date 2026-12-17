@@ -8,6 +8,7 @@ import asyncio
 
 from dbos import DBOS, DBOSConfig, DBOSConfiguredInstance
 
+from assistant.workflows.tasks import review_projects as review_task
 from assistant.workflows.tasks import brainstorm as brainstorm_task, dispatch as dispatch_task
 from assistant.config import AssistantConfig, RuntimeSettings
 from assistant.runtime.index import WorkIndex
@@ -64,6 +65,10 @@ class TaskWorkflows(DBOSConfiguredInstance):
     organize_articles = articles_task.organize_articles
     process_signals = signal_task.process_signals
     reconcile_feedback = reconciliation_task.reconcile_feedback
+    review_projects = review_task.review_projects
+    select_project_reviews = review_task.select_project_reviews
+    read_review_evidence = review_task.read_review_evidence
+    finish_project_review = review_task.finish_project_review
     brainstorm = brainstorm_task.brainstorm
     read_brainstorm_context = brainstorm_task.read_brainstorm_context
     explore_brainstorm = brainstorm_task.explore_brainstorm

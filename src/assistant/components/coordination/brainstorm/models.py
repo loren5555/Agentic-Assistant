@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from assistant.components.data.research_context import ResearchContext
 from assistant.runtime.records import ExecutionProcess
 
 BrainstormMode = Literal["material", "idea"]
@@ -31,6 +32,7 @@ class BrainstormContext(BaseModel):
     mode: BrainstormMode
     seed: ResearchNote
     history: list[ResearchNote]
+    research_context: list[ResearchContext] = Field(default_factory=list)
 
 
 class CandidateItem(BaseModel):

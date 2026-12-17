@@ -19,11 +19,30 @@ class ProjectContextChanged(RuntimeError):
     """A project changed during preflight, before the plan made durable writes."""
 
 
+class ReviewSourceChanged(RuntimeError):
+    """Review material changed before durable writes were attempted."""
+
+
+class ReviewSource(BaseModel):
+    """One page actually read, including its lifecycle and source revision."""
+
+    collection: Literal["idea", "project", "workbench", "paper", "knowledge", "spark"]
+    page_id: Text
+    revision: Text
+    title: Text
+    url: Text
+    text: str
+    truncated: bool = False
+    status: str = ""
+    human_review: str = ""
+    result_review: str = ""
+
+
 class ProjectEvent(BaseModel):
     """One durable artifact and the lineage already established by the workflow."""
 
     event_id: Text
-    phase: Literal["organized", "saved"]
+    phase: Literal["organized", "saved", "review"]
     page_id: Text
     title: Text
     text: str = ""
@@ -34,6 +53,9 @@ class ProjectEvent(BaseModel):
     source_links: list[str] = Field(default_factory=list)
     text_truncated: bool = False
     stated_deadlines: list[date] = Field(default_factory=list)
+    review_seed: ReviewSource | None = None
+    evidence: list[ReviewSource] = Field(default_factory=list)
+    evidence_truncated: bool = False
 
 
 class ProjectTaskSnapshot(BaseModel):
@@ -72,25 +94,41 @@ class ProjectContext(BaseModel):
     projects_truncated: bool = False
 
 
-class ProjectUpdate(BaseModel):
+class ProjectContribution(BaseModel):
+    """Tie an interpretation and next question to a specific research goal."""
+
     model_config = ConfigDict(extra="forbid")
+
+    relevance: Text = Field(description="How the material serves this project's own goal.")
+    progress: Text | None = Field(default=None, description="Observed advance or change in judgment.")
+    understanding: Text | None = None
+    open_question: Text | None = None
+    evidence_ids: list[Text] = Field(default_factory=list, description="Relevant page IDs from event.evidence only.")
+
+    def entry(self) -> str | None:
+        """Keep legacy progress text identical when replaying existing plans."""
+        understanding = getattr(self, "understanding", None)
+        question = getattr(self, "open_question", None)
+        if not (understanding or question):
+            return self.progress
+        return "\n".join(f"{label} · {value}" for label, value in (
+            ("当前认识", understanding), ("进展与依据", self.progress), ("待查问题", question),
+        ) if value)
+
+
+class ProjectUpdate(ProjectContribution):
+    """Append evidence to one existing project."""
 
     project_id: Text = Field(description="Exact ID from an existing project in the supplied context.")
-    relevance: Text = Field(description="How this artifact serves this project's own goal.")
-    progress: Text | None = Field(
-        default=None, description="Observed progress or change in judgment supported by the artifact.",
-    )
 
 
-class NewProject(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class NewProject(ProjectContribution):
+    """Describe a new sustained research goal."""
 
     title: Text
     goal: Text
     type: ProjectType
     status: ProjectStatus
-    relevance: Text = Field(description="How this artifact supports the new project's continuing goal.")
-    progress: Text | None = Field(default=None, description="Established progress toward that goal.")
 
 
 class ProjectTask(BaseModel):
@@ -122,6 +160,20 @@ class ProjectPlan(BaseModel):
             raise ValueError("Project plan contains repeated updates for one project")
         if not update_ids <= project_ids:
             raise ValueError("Project plan updates a project outside the supplied context")
+        if context.event.phase == "review":
+            seed = context.event.review_seed
+            if not seed or self.task:
+                raise ValueError("Historical reviews require a seed and cannot create human tasks")
+            if seed.collection == "project" and (self.new_project or update_ids - {seed.page_id}):
+                raise ValueError("Review of a Project can only update that Project")
+            if self.new_project and any(p.explicitly_associated for p in context.projects):
+                raise ValueError("Review of a linked Idea must reuse its project")
+            evidence = {source.page_id for source in context.event.evidence}
+            for change in [*self.updates, *([self.new_project] if self.new_project else [])]:
+                if not set(change.evidence_ids) <= evidence:
+                    raise ValueError("Project review refers to unavailable evidence")
+                if not change.understanding:
+                    raise ValueError("Project review requires a current understanding")
         if self.task is None:
             return
         if self.task.project_id is None:

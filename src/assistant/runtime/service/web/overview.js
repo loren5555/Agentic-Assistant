@@ -33,9 +33,9 @@ function focusedLink(text, href, className) {
 }
 
 const researchGroups = [
-  ['action', '待我处理', '暂无需要你处理的记录。'],
-  ['result', '成果可查看', '暂无已保存的成果。'],
-  ['issue', '异常与阻塞', '暂无已记录的异常或阻塞。']
+  ['action', '待我审阅', '暂无需要你处理的记录。'],
+  ['result', '研究成果与覆盖范围', '暂无已保存的成果。'],
+  ['issue', '近 7 天执行异常', '暂无已记录的执行异常。']
 ];
 
 let researchSignature;
@@ -55,17 +55,38 @@ function renderResearch(research) {
   const items = research.items || [];
   container.replaceChildren(...researchGroups.map(([kind, label, empty]) => {
     const group = el('section', undefined, 'research-group');
-    group.append(el('h3', label));
     const records = items.filter(item => item.kind === kind);
+    group.append(el('h3', kind === 'action' ? label + ' · ' + records.length : label));
+    if (kind === 'action' && records.length) {
+      group.append(el('small', '先解除阻塞，再验收成果、审批任务、决定留存', 'hint'));
+    }
+    if (kind === 'issue' && records.length) {
+      group.append(el('small', '近期失败记录，后续执行可能已恢复', 'hint'));
+    }
     if (!records.length) group.append(el('p', empty, 'hint research-empty'));
-    for (const item of records) {
+    const more = el('details', undefined, 'research-more');
+    more.append(el('summary', `另有 ${records.length - 3} 项`));
+    records.forEach((item, index) => {
       const row = el('article', undefined, 'research-item');
-      row.append(el('h4', item.title || '未记录标题'));
-      row.append(el('p', item.reason || '原因未记录'));
+      const title = el('h4', item.title || '未记录标题');
+      if (item.priority) title.prepend(el('span', `优先级 ${item.priority}`, 'decision-priority'));
+      if (item.count > 1) title.append(` · ${item.count} 次`);
+      row.append(title);
+      if (item.decision) row.append(el('p', item.decision, 'decision-question'));
+      if (item.reason) row.append(el('p', item.reason));
+      if (item.limitations) row.append(el('p', item.limitations, 'research-limits'));
+      if (item.links?.length) {
+        const links = el('details', undefined, 'research-links');
+        links.append(el('summary', '查看本期文章'));
+        for (const entry of item.links) {
+          links.append(focusedLink(entry.title || '打开文章', entry.url, 'text-link'));
+        }
+        row.append(links);
+      }
       const actions = el('div', undefined, 'research-item-actions');
-      if (item.workflow) actions.append(button('查看执行', () => openDetail(item.workflow, null, item.title), 'link-button'));
       const notion = externalLink(item.link_label || (kind === 'result' ? '打开成果 ↗' : '打开 Notion ↗'), item.url);
       if (notion) actions.append(notion);
+      if (item.workflow) actions.append(button('查看执行', () => openDetail(item.workflow, null, item.title), 'link-button'));
       if (item.time) {
         const time = new Date(item.time);
         if (Number.isFinite(time.valueOf())) {
@@ -75,8 +96,9 @@ function renderResearch(research) {
         }
       }
       if (actions.childNodes.length) row.append(actions);
-      group.append(row);
-    }
+      (index < 3 ? group : more).append(row);
+    });
+    if (records.length > 3) group.append(more);
     return group;
   }));
 }
@@ -152,7 +174,7 @@ async function refreshDashboard() {
   const states = data.states;
   $('count-all').textContent = Object.values(counts).reduce((a, b) => a + b, 0);
   $('count-running').textContent = states.PENDING || 0;
-  $('home-completed').textContent = '已完成 ' + (counts.SUCCESS || 0) + ' 次 · 查看记录 →';
+  $('home-completed').textContent = '流程成功 ' + (counts.SUCCESS || 0) + ' 次 · 查看记录 →';
   $('count-error').textContent = (states.ERROR || 0) + (states.MAX_RECOVERY_ATTEMPTS_EXCEEDED || 0);
   $('nav-error-count').textContent = $('count-error').textContent;
   $('nav-error-count').hidden = Number($('count-error').textContent) === 0;

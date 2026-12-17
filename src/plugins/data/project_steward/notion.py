@@ -17,6 +17,7 @@ from assistant.components.coordination.project_steward.models import (
     NewProject,
     ProjectContext,
     ProjectContextChanged,
+    ProjectContribution,
     ProjectEvent,
     ProjectPlan,
     ProjectSnapshot,
@@ -24,6 +25,7 @@ from assistant.components.coordination.project_steward.models import (
     ProjectTask,
     ProjectTaskSnapshot,
     ProjectType,
+    ReviewSourceChanged,
     TaskPriority,
     TaskStatus,
 )
@@ -32,9 +34,11 @@ from plugins._shared.notion.client import Client
 from plugins._shared.notion.markdown import page_markdown
 from plugins.data.sources.notion import plain_text
 
+from .context import excerpt
+from .review import ReviewLibrary
 from .links import (
     ArtifactLink, artifact_links, block_references, durable_markdown, markdown_references,
-    notion_page_id, paragraph, reference, rich_text, uuid,
+    notion_page_id, paragraph, reference, review_key, rich_text, uuid,
 )
 
 
@@ -96,7 +100,22 @@ def _present(page: dict) -> bool:
 
 
 def _stable_key(event: ProjectEvent) -> str:
+    if event.phase == "review":
+        return review_key(event.page_id)
     return "project-steward:" + sha256(event.event_id.encode()).hexdigest()
+
+
+def _links(event: ProjectEvent, change: ProjectContribution) -> tuple[ArtifactLink, ...]:
+    """Associate only selected review sources and never link a Project to itself."""
+    if event.phase == "review":
+        labels = {"workbench": "提案", "knowledge": "知识笔记", "paper": "论文", "spark": "线索"}
+        seed = event.review_seed
+        links = [ArtifactLink(seed.page_id, "Idea")] if seed.collection == "idea" else []
+        links.extend(ArtifactLink(note.page_id, labels[note.collection])
+                     for note in event.evidence if note.page_id in change.evidence_ids)
+        return tuple(links)
+    related_urls = tuple(event.source_links[:_LINEAGE_LIMIT]) if event.phase == "saved" else ()
+    return artifact_links(event.page_id, event.source_url, event.output_url, related_urls)
 
 
 def _relation_filter(project_id: str) -> dict:
@@ -117,6 +136,7 @@ class NotionProjectSteward:
 
     def __init__(self, options: Mapping[str, object]):
         self.token = str(options["token"])
+        self.reviews = ReviewLibrary(options)
         self.projects_id = uuid(str(options.get("projects_data_source_id") or ""))
         self.tasks_id = uuid(str(options.get("tasks_data_source_id") or ""))
         if not self.projects_id or not self.tasks_id or self.projects_id == self.tasks_id:
@@ -167,6 +187,9 @@ class NotionProjectSteward:
             pages = {uuid(page["id"]): page for page in batch["results"] if _in_collection(page, self.projects_id)}
             lineage = [event.page_id, event.source_url, event.output_url, *event.source_links[:_LINEAGE_LIMIT]]
             refs, refs_truncated = self._project_refs(client, event.originating_project_ids, lineage)
+            if event.phase == "review":
+                if prior := self._find_key(client, self.projects_id, _stable_key(event)):
+                    refs.add(uuid(prior["id"]))
             for project_id in refs:
                 if project_id in pages:
                     continue
@@ -175,7 +198,16 @@ class NotionProjectSteward:
                     pages[project_id] = page
 
             event_terms = set(terms(f"{event.title} {event.goal or ''} {event.text[:_BODY_LIMIT]}"))
-            if len(pages) > _PROJECT_LIMIT:
+            limit = _PROJECT_LIMIT
+            if event.phase == "review":
+                limit = 5
+                if event.review_seed.collection == "project":
+                    pages = {key: page for key, page in pages.items() if key == event.page_id}
+                    if event.page_id not in pages:
+                        raise ProjectContextChanged("The project under review is no longer visible")
+                    if pages[event.page_id]["last_edited_time"] != event.review_seed.revision:
+                        raise ReviewSourceChanged("Project changed since evidence lookup")
+            if len(pages) > limit:
                 def rank(item: tuple[str, dict]) -> tuple:
                     project_id, page = item
                     properties = page["properties"]
@@ -190,14 +222,14 @@ class NotionProjectSteward:
                 candidates = list(pages.items())
             artifact_refs = {ref for value in lineage if (ref := reference(value))}
             projects = [
-                self._snapshot(client, page, project_id in refs, artifact_refs)
-                for project_id, page in candidates[:_PROJECT_LIMIT]
+                self._snapshot(client, page, project_id in refs, artifact_refs, include_tasks=event.phase != "review")
+                for project_id, page in candidates[:limit]
             ]
         return ProjectContext(
             event=event,
             projects=projects,
             projects_truncated=refs_truncated or len(event.source_links) > _LINEAGE_LIMIT
-            or batch["has_more"] or len(pages) > _PROJECT_LIMIT,
+            or batch["has_more"] or len(pages) > limit,
         )
 
     def _project_refs(
@@ -239,7 +271,7 @@ class NotionProjectSteward:
 
     def _snapshot(
         self, client: Client, page: dict, explicit: bool = False, references: set[str] | None = None,
-        *, exclude_task_id: str | None = None,
+        *, exclude_task_id: str | None = None, include_tasks: bool = True,
     ) -> ProjectSnapshot:
         project_id = uuid(page["id"])
         properties = page["properties"]
@@ -256,12 +288,12 @@ class NotionProjectSteward:
         response = client.data_sources.query(
             data_source_id=self.tasks_id, sorts=_SORT_RECENT, page_size=_TASK_LIMIT + 2,
             result_type="page", filter=_relation_filter(project_id),
-        )
+        ) if include_tasks else {"results": [], "has_more": False}
         tasks = [
             task for task in response["results"]
             if _in_collection(task, self.tasks_id) and uuid(task["id"]) != exclude_task_id
         ]
-        tasks_truncated = response["has_more"] or len(tasks) > _TASK_LIMIT
+        tasks_truncated = not include_tasks or response["has_more"] or len(tasks) > _TASK_LIMIT
         tasks = tasks[:_TASK_LIMIT]
         title = plain_text(properties["Name"])
         goal = plain_text(properties["Goal"])
@@ -288,7 +320,7 @@ class NotionProjectSteward:
         referenced = markdown_references(markdown) if references else set()
         return ProjectSnapshot(
             project_id=project_id, title=title, goal=goal, url=page.get("url"), status=status, type=kind,
-            text=markdown[:_BODY_LIMIT], tasks=task_snapshots, text_truncated=text_truncated,
+            text=excerpt(markdown, _BODY_LIMIT), tasks=task_snapshots, text_truncated=text_truncated,
             tasks_truncated=tasks_truncated, explicitly_associated=explicit or bool(referenced & (references or set())),
             revision=(
                 _revision((title, goal, status, kind, sorted(revision_tasks), tasks_truncated))
@@ -304,13 +336,14 @@ class NotionProjectSteward:
             return ProjectWriteResult()
         event = context.event
         key = _stable_key(event)
-        related_urls = tuple(event.source_links[:_LINEAGE_LIMIT]) if event.phase == "saved" else ()
-        links = artifact_links(event.page_id, event.source_url, event.output_url, related_urls)
-        if (plan.updates or plan.new_project) and not links:
+        changes = [*plan.updates, *([plan.new_project] if plan.new_project else [])]
+        if any(not _links(event, change) for change in changes) and event.phase != "review":
             raise ValueError("Project associations require a durable source or result link")
 
         with Client(auth=self.token) as client:
             self._schema(client)
+            if event.phase == "review" and not self.reviews.current(client, event):
+                raise ReviewSourceChanged("Review material changed. Run review-projects with fresh evidence.")
             new = self._find_key(client, self.projects_id, key) if plan.new_project else None
             task = self._find_key(client, self.tasks_id, key) if plan.task else None
             owned_task_id = uuid(task["id"]) if task else None
@@ -329,11 +362,12 @@ class NotionProjectSteward:
                     continue
                 pages[project_id] = page
                 if update := updates.get(project_id):
+                    links = _links(event, update)
                     state = self._pending_blocks(
-                        client, project_id, event, links, update.relevance, update.progress,
+                        client, project_id, event, links, update.relevance, update.entry(),
                     )
                     pending[project_id] = state.blocks
-                current = self._snapshot(client, page, exclude_task_id=owned_task_id)
+                current = self._snapshot(client, page, exclude_task_id=owned_task_id, include_tasks=event.phase != "review")
                 previous = snapshots[project_id]
                 if current.revision == previous.revision:
                     continue
@@ -341,8 +375,8 @@ class NotionProjectSteward:
                     previously_linked = markdown_references(previous.text)
                     written_refs = state.linked_by_decision - previously_linked
                     written_progress = (
-                        update.progress
-                        if update.progress and state.progress_present and update.progress not in previous.text
+                        update.entry()
+                        if update.entry() and state.progress_present and update.entry() not in previous.text
                         else None
                     )
                     partly_applied |= bool(written_refs or written_progress)
@@ -364,7 +398,7 @@ class NotionProjectSteward:
                 raise error("Selected Project evidence changed: " + ", ".join(changed))
 
             if plan.new_project:
-                new = self._save_project(client, new, plan.new_project, event, links, key)
+                new = self._save_project(client, new, plan.new_project, event, _links(event, plan.new_project), key)
                 partly_applied = True
 
             if plan.task:
@@ -383,9 +417,10 @@ class NotionProjectSteward:
                     continue
                 self._require_current(
                     client, snapshots[project_id], partly_applied=partly_applied, exclude_task_id=owned_task_id,
+                    include_tasks=event.phase != "review",
                 )
                 update = updates[project_id]
-                self._append_and_verify(client, project_id, event, links, update.relevance, update.progress, blocks)
+                self._append_and_verify(client, project_id, event, _links(event, update), update.relevance, update.entry(), blocks)
                 partly_applied = True
 
             project_pages = [
@@ -426,10 +461,11 @@ class NotionProjectSteward:
 
     def _require_current(
         self, client: Client, snapshot: ProjectSnapshot, *, partly_applied: bool, exclude_task_id: str | None = None,
+        include_tasks: bool = True,
     ) -> None:
         page = self._retrieve_visible(client, snapshot.project_id)
         if page and _in_collection(page, self.projects_id):
-            if self._snapshot(client, page, exclude_task_id=exclude_task_id).revision == snapshot.revision:
+            if self._snapshot(client, page, exclude_task_id=exclude_task_id, include_tasks=include_tasks).revision == snapshot.revision:
                 return
         error = ProjectWriteConflict if partly_applied else ProjectContextChanged
         raise error(f"Selected Project evidence changed: {snapshot.project_id}")
@@ -497,8 +533,8 @@ class NotionProjectSteward:
     ) -> dict:
         if page is None:
             children = [link.block(event.title, project.relevance) for link in links]
-            if project.progress:
-                children.append(paragraph(rich_text(self._progress_text(event, project.progress))))
+            if project.entry():
+                children.append(paragraph(rich_text(self._progress_text(event, project.entry()))))
             created = client.pages.create(
                 parent={"type": "data_source_id", "data_source_id": self.projects_id},
                 properties={
@@ -512,9 +548,9 @@ class NotionProjectSteward:
             )
             page = self._verify_key(client, self.projects_id, created["id"], key)
 
-        state = self._pending_blocks(client, page["id"], event, links, project.relevance, project.progress)
+        state = self._pending_blocks(client, page["id"], event, links, project.relevance, project.entry())
         if state.blocks:
-            self._append_and_verify(client, page["id"], event, links, project.relevance, project.progress, state.blocks)
+            self._append_and_verify(client, page["id"], event, links, project.relevance, project.entry(), state.blocks)
         return page
 
     def _save_task(self, client: Client, page: dict | None, task: ProjectTask, primary: dict, key: str) -> dict | None:
@@ -568,6 +604,8 @@ class NotionProjectSteward:
 
     @staticmethod
     def _progress_text(event: ProjectEvent, progress: str) -> str:
+        if event.phase == "review":
+            return f"项目回顾 · {event.title}\n{progress}"
         return f"进展 · {event.title}\n{progress}"
 
     def _pending_blocks(

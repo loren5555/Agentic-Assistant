@@ -3,6 +3,17 @@
 import httpx
 
 
+class AMinerResponseError(ValueError):
+    """A platform rejection, carrying only the numeric business code."""
+
+    def __init__(self, path: str, code: int | None) -> None:
+        super().__init__(path, code)
+        self.platform_code = code
+
+    def __str__(self) -> str:
+        return f"AMiner {self.args[0]} returned an unsuccessful response (code={self.platform_code})"
+
+
 def configured_key(options) -> str:
     """Read the optional platform token from the active local configuration."""
     value = options.get("api_key")
@@ -19,7 +30,8 @@ async def post(path: str, payload: dict, *, api_key: str, timeout: float, header
         )
         response.raise_for_status()
         body = response.json()
-    if not isinstance(body, dict) or body.get("success") is False or body.get("code") != 200:
-        code = body.get("code") if isinstance(body, dict) else None
-        raise ValueError(f"AMiner {path} returned an unsuccessful response (code={code})")
+    if not isinstance(body, dict) or body.get("success") is False or body.get("code") not in (200, "200"):
+        raw = str(body.get("code")) if isinstance(body, dict) else ""
+        code = int(raw) if raw.isascii() and raw.isdecimal() and len(raw) <= 9 else None
+        raise AMinerResponseError(path, code)
     return body["data"]

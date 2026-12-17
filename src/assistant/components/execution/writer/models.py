@@ -28,7 +28,7 @@ class WritingRequest(BaseModel):
     """Supply a platform-independent commission and the evidence needed to write it."""
 
     title: str
-    format: Literal["paper", "knowledge", "report", "feed", "spark", "idea", "research_interest"]
+    format: Literal["paper", "knowledge", "report", "proposal", "feed", "spark", "idea", "research_interest"]
     requirements: str
     human_instruction: str = ""
     materials: dict = Field(default_factory=dict)

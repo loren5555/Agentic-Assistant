@@ -53,7 +53,13 @@ async def brainstorm(self, mode: BrainstormMode, page_id: str | None = None, exp
 @trace_call("step", "read_brainstorm_context")
 def read_brainstorm_context(self, mode: BrainstormMode, page_id: str | None) -> BrainstormContext | None:
     lookup = None if page_id else partial(self.services.processor("brainstorm").handled_versions, mode)
-    return self.services.research_library.context(mode, page_id, lookup_versions=lookup)
+    context = self.services.research_library.context(mode, page_id, lookup_versions=lookup)
+    if context:
+        seed = context.seed
+        context.research_context = self.services.research_context.search(
+            f"{seed.title} {seed.url} {seed.text[:500]}", limit=2,
+        )
+    return context
 
 
 @DBOS.workflow(name="JobWorkflows.explore_brainstorm")

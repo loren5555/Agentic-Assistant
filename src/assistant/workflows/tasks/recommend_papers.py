@@ -670,6 +670,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             },
             "selected_count": len(report.selected),
             "published_count": len(report.published),
+            "pending_count": len(report.pending_recovery),
             "target_count": self.settings.minimum_count,
             "reading_attempts": report.reading_attempts,
             "active_topics": self._active_topics(report),

@@ -17,6 +17,7 @@ Responsibility:
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+import asyncio
 import json
 from assistant.components.coordination.resolver import TargetChanged, VersionConflict, source_is_current
 
@@ -335,6 +336,14 @@ async def execute(self: WorkbenchWorkflows, task: TaskRequest, item: WorkbenchIt
         scope = task.proposal.model_dump(include={"title", "purpose", "action", "plan", "expected_result", "execution_plan"})
         context = [json.dumps({"approved_proposal": scope, "human_instruction": task.instruction,
                                "original_source": source.context_data}, ensure_ascii=False)]
+        if action == "investigate_question":
+            history = await asyncio.to_thread(
+                self.services.research_context.search,
+                f"{source.title} {source.url} {task.proposal.title} {task.proposal.action[:500]}", limit=2,
+            )
+            if history:
+                context.append(json.dumps({"private_research_context": [item.model_dump() for item in history]},
+                                          ensure_ascii=False))
         request = InvestigationRequest(question=task.proposal.action, context=context,
                                        deliverable=task.proposal.expected_result)
         investigator = self.services.literature_investigator if action == "investigate_literature" else self.services.investigator
@@ -480,7 +489,10 @@ def request_input(self: WorkbenchWorkflows, source: SourceMaterial, item: Workbe
     else:
         self.check_authorization(source, item)
         self.services.workbench.request_input(item, question)
-    item.proposal = item.proposal.model_copy(update={"kind": "clarification", "questions": [question]})
+    item.proposal = item.proposal.model_copy(update={
+        "kind": "clarification", "questions": [question], "review_title": f"请补充信息 · {item.proposal.title}",
+        "review_text": question, "review_scope": "",
+    })
 
 
 @DBOS.step(name="ProposalWorkflows.extract")

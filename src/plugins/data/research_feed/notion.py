@@ -151,6 +151,7 @@ class ResearchFeed:
                 settings.feed_category_property: {category_kind: {"name": assessment.category}},
                 "Recommendation Date": {"date": {"start": (recommendation.day or datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat())}},
             }
+            properties.update(self._card_properties(source["properties"], recommendation))
             if candidate.direction_ids:
                 properties["Recommendation Tags"] = {"relation": [{"id": tag} for tag in candidate.direction_ids]}
             if "Canonical URL" in source["properties"]:
@@ -184,6 +185,33 @@ class ResearchFeed:
             extra={"details": {'candidate': candidate.id, 'page': page_id, 'url': url}},
         )
         return url
+
+    def _card_properties(self, schema: dict, recommendation: Recommendation) -> dict:
+        """Use only existing card fields and the material actually read for this article."""
+        evidence = recommendation.evidence
+        summary = getattr(recommendation.manuscript, "summary", "").strip() or getattr(evidence, "summary", "").strip()
+        scope = getattr(evidence, "reading_scope", "").strip()
+        depth = getattr(evidence, "evidence_depth", None)
+        level = ""
+        if depth == "abstract":
+            level = "Primary abstract"
+            scope = scope if scope and scope != "部分原文" else "仅摘要"
+        elif evidence.full_text:
+            level = "Full text"
+            scope = scope if scope and scope != "部分原文" else "全文"
+        else:
+            scope = scope or "部分原文"
+        summary = f"{summary}\n阅读范围 · {scope}".strip()
+        fields = {"Agent Summary": summary, "Agent Rationale": recommendation.assessment.reason.strip()}
+        card = {name: {"rich_text": self._rich_text(text)} for name, text in fields.items()
+                if text and schema.get(name, {}).get("type") == "rich_text"}
+        # Substantive excerpts have no exact match in the standard select options.
+        column = schema.get("Evidence Level", {})
+        if level and column.get("type") == "select" and any(
+            option.get("name") == level for option in column.get("select", {}).get("options", [])
+        ):
+            card["Evidence Level"] = {"select": {"name": level}}
+        return card
 
     @trace_call("component", "recommendations.find_existing")
     def find_existing(self, candidate: PaperCandidate) -> str | None:

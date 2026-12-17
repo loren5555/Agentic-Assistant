@@ -2,16 +2,19 @@
 
 from itertools import groupby
 from logging import CRITICAL, getLogger
+from time import sleep
 
 from notion_client.helpers import collect_paginated_api
 
 from assistant.components.recommendations.focused import FocusedEdition
+from logger import get_logger
 from plugins._shared.notion.client import Client
 from plugins.data.sources.notion import plain_text, rich_text
 
 
 HEADING = "你可能关心"
 ICON = "🔎"
+logger = get_logger("plugins.data.research_feed.focused_dashboard")
 STATUS_TEXT = {
     "no_topics": (
         "本期没有符合条件的 Idea。可以在 Developing 或 Testing 等活跃状态的 Idea "
@@ -98,8 +101,21 @@ class FocusedDashboard:
             if _text_and_links(block["callout"]["rich_text"]) == expected:
                 return
             updated = client.blocks.update(block_id=block["id"], callout={"rich_text": content})
-            if _text_and_links(updated.get("callout", {}).get("rich_text", [])) != expected:
-                raise FocusedDashboardUpdateError("The updated callout differs from the saved focused edition")
+            if _text_and_links(updated.get("callout", {}).get("rich_text", [])) == expected:
+                return
+            # A successful update can return an older snapshot. Re-read only this block,
+            # never repeat a write or weaken the comparison of the linked spans.
+            for delay in (0.5, 1.5):
+                sleep(delay)
+                saved = client.blocks.retrieve(block_id=block["id"])
+                actual = _text_and_links(saved.get("callout", {}).get("rich_text", []))
+                if actual == expected:
+                    logger.info("Focused Dashboard verified on readback: day=%s.", edition.day)
+                    return
+            logger.warning("Focused Dashboard readback mismatch: day=%s expected_spans=%d actual_spans=%d text_equal=%s.",
+                           edition.day, len(expected), len(actual),
+                           "".join(text for _, text in actual) == "".join(text for _, text in expected))
+            raise FocusedDashboardUpdateError("The updated callout differs from the saved focused edition")
 
     @staticmethod
     def _callout(blocks: list[dict]) -> dict:

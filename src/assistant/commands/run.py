@@ -36,6 +36,14 @@ async def run(settings, options: argparse.Namespace) -> None:
     if options.request_id:
         values["request_id"] = options.request_id
     submission = JobSubmission.model_validate(values)
+    if options.job == "review-projects" and options.preview:
+        if options.detach or options.request_id:
+            raise ValueError("--preview runs locally without --detach or --request-id")
+        from assistant.runtime.services import Services
+        from assistant.workflows.tasks.review_projects import preview_projects
+
+        display(preview_projects(Services(settings), submission.page))
+        return
     logger = get_logger("commands.run")
     # Print the ID before network I/O so an uncertain POST can be retried safely.
     logger.info("Submitting task: job=%s request_id=%s.", options.job, submission.request_id)

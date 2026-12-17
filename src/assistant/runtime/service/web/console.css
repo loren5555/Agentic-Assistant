@@ -1314,6 +1314,19 @@ main {font-variant-numeric:tabular-nums}
   line-height: 1.55;
 }
 
+.decision-priority {
+  margin-inline-end: 8px;
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.research-item .decision-question { color: var(--text); }
+.research-item .research-limits { color: var(--amber); }
+.research-more, .research-links { margin-top: 10px; font-size: 13px; }
+.research-more summary, .research-links summary { cursor: pointer; color: var(--accent); }
+.research-links a { display: block; margin: 9px 0; }
+
 .research-item-actions, .execution-event-meta {
   display: flex;
   flex-wrap: wrap;

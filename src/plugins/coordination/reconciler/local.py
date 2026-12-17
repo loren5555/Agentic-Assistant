@@ -73,7 +73,7 @@ Return the self-contained CurrentTask schema, not history or rerun instructions.
         return Reconciliation(status="Superseded", feedback=SourceHistory(
             key=digest(identity), workbench_url=item.url, feedback=feedback,
             result=item.result.history_json() if item.result else "",
-            proposal=item.proposal.model_dump_json(exclude={"process", "routing_process"}) if item.proposal else "",
+            proposal=item.proposal.scope_json() if item.proposal else "",
             accepted_plan=item.proposal.execution_plan if item.needs_input and item.proposal else None,
             current_task=task,
         ))

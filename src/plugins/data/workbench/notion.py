@@ -11,6 +11,7 @@ from assistant.components.coordination.curator.models import CurationDecision, R
 from assistant.components.coordination.router.actions import supports_external_report
 from assistant.components.data.sources.models import SourceMaterial
 from assistant.components.coordination.proposer.models import Proposal
+from assistant.components.coordination.proposer.review import RESERVED_REVIEW_TEXT, approval_scope, fallback_review
 from assistant.components.execution.task_worker.models import TaskResult
 from assistant.components.data.workbench.models import SUBMIT_EXTERNAL_RESULT, WorkbenchItem, result_publication_key
 from assistant.components.data.workbench.protocol import ExternalReportError, WorkbenchProtocol
@@ -20,10 +21,19 @@ from plugins._shared.notion.schema import ensure_number, ensure_rich_text, ensur
 
 
 EXTERNAL_REPORT_HEADING = "## External report"
+INPUT_GUIDE = "请在 Human Instruction 中答复，Human Review 选 Revision Requested 或 Approved。"
 
 
 class IncompleteWorkbenchMarkdown(ValueError):
     """Notion could export only part of the requested page body."""
+
+
+def assignment_text(text: str) -> str:
+    """Keep the complete assignment inline without creating editable report boundaries."""
+    inline = " ".join(text.split())
+    return RESERVED_REVIEW_TEXT.sub(
+        lambda match: match[0].removeprefix("## ") if match[0].startswith("## ") else "", inline,
+    ).strip()
 
 
 def publication_key(kind: str, value: str) -> str:
@@ -140,7 +150,8 @@ class Workbench(WorkbenchProtocol):
     @staticmethod
     def _destination(artifact: RetainedArtifact) -> str:
         if getattr(artifact, "target_idea_page_id", None):
-            return f"Append finding to Idea {artifact.target_idea_page_id}"
+            target = artifact.target_idea_page_id.replace("-", "")
+            return f"[追加到指定 Idea](https://www.notion.so/{target})"
         return "Create an adopted Idea" if artifact.kind == "idea" else "Save a Spark"
 
     def read_retention_text(self, page_id: str, artifact: RetainedArtifact) -> str:
@@ -148,7 +159,10 @@ class Workbench(WorkbenchProtocol):
         with Client(auth=self.settings.token) as client:
             body = self._markdown(client, page_id)
         before, sep, material = body.partition("## Material to retain")
-        if not sep or f"Destination: {self._destination(artifact)}" not in before:
+        accepted = [self._destination(artifact)]
+        if artifact.target_idea_page_id:
+            accepted.append(f"Append finding to Idea {artifact.target_idea_page_id}")
+        if not sep or not any(f"Destination: {name}" in before.splitlines() for name in accepted):
             raise ValueError("The retention destination or section changed. Request a revision to change the destination.")
         material = re.sub(r"\n+Workflow: [^\n]+\s*$", "", material).strip()
         if not material:
@@ -162,7 +176,7 @@ class Workbench(WorkbenchProtocol):
         Args:
             source: Original input associated with the proposal.
             proposal: Current agent-generated proposal.
-            workflow_id: Stable identity embedded in the report for write recovery.
+            workflow_id: Stable property used for write recovery.
 
         Returns:
             Created Workbench page with its report and review properties.
@@ -176,7 +190,7 @@ class Workbench(WorkbenchProtocol):
             extra={"details": {'page': source.page_id, 'workflow': workflow_id}},
         )
         properties = {
-            "Name": {"title": self._rich_text(proposal.title)},
+            "Name": {"title": self._rich_text(getattr(proposal, "review_title", "") or proposal.title)},
             "Status": {"select": {"name": {"resolution": "Needs Resolution", "clarification": "Needs Input"}.get(proposal.kind, "Open")}},
             "Source": {"rich_text": self._rich_text(source.url)},
             "Source Kind": {"rich_text": self._rich_text(source.kind)},
@@ -188,14 +202,11 @@ class Workbench(WorkbenchProtocol):
             "Selected Action": {"rich_text": self._rich_text(proposal.selected_action.id if proposal.selected_action else "")},
         }
         report = self._report_text(source, proposal)
-        key = publication_key("proposal", proposal.model_dump_json(exclude={"process", "routing_process"}))
+        key = publication_key("proposal", proposal.scope_json())
         if workflow_id:
             properties["Workflow ID"] = {"rich_text": self._rich_text(workflow_id)}
-            report += f"\n\nWorkflow: {workflow_id}"
         if proposal.kind == "execution" and proposal.selected_action and supports_external_report(proposal.selected_action.id):
-            report += (f"\n\nTo submit completed work, paste its report and evidence links below, "
-                       f"then set Human Review to {SUBMIT_EXTERNAL_RESULT}. Once the status is Executed, "
-                       "review the saved report. For corrections, use Result Feedback and select Unqualified."
+            report += (f"\n\n若已自行完成，请在下方粘贴报告及依据链接，Human Review 选 {SUBMIT_EXTERNAL_RESULT}。"
                        f"\n\n{EXTERNAL_REPORT_HEADING}")
 
         with Client(auth=self.settings.token) as client:
@@ -229,11 +240,10 @@ class Workbench(WorkbenchProtocol):
             if stored_key != key:
                 # A previous attempt may have created the page but failed before
                 # confirming it. Reuse that page rather than creating another.
-                if existing:
-                    client.pages.update_markdown(
-                        page_id=page_id, type="replace_content",
-                        replace_content={"new_str": report},
-                    )
+                if existing and stored_key:
+                    raise ValueError("Workbench already holds a different publication for this workflow")
+                # Creation already supplied the complete Markdown. Reconfirming its
+                # receipt must preserve edits made before the lost acknowledgement.
                 self._confirm_publication(client, page_id, key, {
                     "Proposal Version": {"number": proposal.version},
                     "Source Kind": {"rich_text": self._rich_text(source.kind)},
@@ -341,11 +351,9 @@ class Workbench(WorkbenchProtocol):
             self.logger.info("External report received: title=%r status=Executed acceptance=Pending.", item.title)
             return
 
-        source = self._report_source(item)
-        report = self._report_text(source, item.proposal)
         heading = "Plan for review" if result.plan is not None else "Execution result"
         body = result.plan.markdown() if result.plan is not None else result.content
-        content = report + f"\n\n## {heading}\n\n" + body
+        content = f"## {heading}\n\n" + body
         if result.plan is not None:
             content += ("\n\nSet Result Review to Qualified to confirm this plan. "
                         "The assistant will prepare a new execution proposal with the confirmed plan; "
@@ -365,10 +373,7 @@ class Workbench(WorkbenchProtocol):
                         for plan in getattr(manuscript, "illustration_requests", [])}
             content = PLACEHOLDER.sub(lambda m: captions.get(m[1], "（交互图将在归档后显示）"), content)
         with Client(auth=self.settings.token) as client:
-            client.pages.update_markdown(
-                page_id=item.page_id, type="replace_content",
-                replace_content={"new_str": content},
-            )
+            self._prepend(client, item.page_id, content)
             # The code and lifecycle state are one property update, after the
             # body call succeeds. A retry must not reset subsequent human review.
             self._confirm_publication(client, item.page_id, key, executed)
@@ -402,14 +407,9 @@ class Workbench(WorkbenchProtocol):
             )
             return
 
-        source = self._report_source(item)
-        clarification = item.proposal.model_copy(update={"kind": "clarification", "questions": [question]})
-        content = self._report_text(source, clarification)
+        content = f"## 请补充信息\n\n{question}\n\n{INPUT_GUIDE}"
         with Client(auth=self.settings.token) as client:
-            client.pages.update_markdown(
-                page_id=item.page_id, type="replace_content",
-                replace_content={"new_str": content},
-            )
+            self._prepend(client, item.page_id, content)
             self._confirm_publication(client, item.page_id, key, {
                 "Status": {"select": {"name": "Needs Input"}},
                 "Human Review": {"select": {"name": "Pending"}},
@@ -548,6 +548,15 @@ class Workbench(WorkbenchProtocol):
         body = content["markdown"].strip()
         return body
 
+    def _prepend(self, client: Client, page_id: str, content: str) -> None:
+        """Keep human notes, attachments and the final editable report intact on retry."""
+        if self._markdown(client, page_id).startswith(content.strip()):
+            return
+        client.pages.update_markdown(
+            page_id=page_id, type="insert_content",
+            insert_content={"content": content + "\n\n", "position": {"type": "start"}},
+        )
+
     def _report_text(self, source: SourceMaterial, proposal: Proposal) -> str:
         """Render only the current human-readable proposal as Markdown.
 
@@ -558,59 +567,63 @@ class Workbench(WorkbenchProtocol):
         Returns:
             Report without machine metadata, model traces, or prior versions.
         """
-        lines = [
-            f"## {proposal.title}",
-            f"Source ({source.kind}): {source.url}",
-            *([f"Archived reading ({source.archive.evidence_level}): {source.archive.url}"] if source.archive else []),
-            f"Understanding: {proposal.understanding}",
-            f"Reason: {proposal.reason}",
-        ]
-        if source.kind == "brainstorm" and source.metadata.get("evidence"):
-            lines.append("## Research evidence")
-            lines.extend(f"- {url}" for url in source.metadata["evidence"])
+        body = getattr(proposal, "review_text", "") or fallback_review(source, proposal)[1]
+        scope = getattr(proposal, "review_scope", "") or approval_scope(proposal)
+        lines = [body]
+        details = []
+        if proposal.kind == "execution":
+            lines.append(f"**本次批准范围**　{scope}")
+            planning = proposal.selected_action and proposal.selected_action.id == "plan"
+            action = assignment_text(proposal.action)
+            result = assignment_text(proposal.expected_result)
+            task_label, result_label = ("待规划的工作", "规划目标") if planning else ("具体委托", "预期交付")
+            if action == result:
+                lines.append(f"**{task_label}与{result_label}**　{action}")
+            else:
+                lines.extend([f"**{task_label}**　{action}", f"**{result_label}**　{result}"])
+            if proposal.execution_plan:
+                details.append(proposal.execution_plan.markdown())
+            else:
+                if planning:
+                    details.append("后续工作设想，具体方案待制定")
+                steps = dict.fromkeys(assignment_text(step) for step in proposal.plan)
+                for shown in ("", action, result):
+                    steps.pop(shown, None)
+                details.extend(f"{i}. {step}" for i, step in enumerate(steps, 1))
+        elif proposal.kind == "clarification":
+            lines.append(scope + INPUT_GUIDE)
+            if getattr(proposal, "review_text", ""):
+                details.extend(q for q in proposal.questions if q not in body)
+        elif proposal.kind == "resolution":
+            if getattr(proposal, "review_evidence", ""):
+                details.append(proposal.review_evidence)
+            lines.append(f"**Resolve**　{scope}可先在 Human Instruction 写明意见。"
+                         "选 Rejected 将停止本次处理，已保存的内容仍可查阅。")
+        elif proposal.kind == "retention":
+            lines.append(scope + "可直接编辑下方材料或补充 Human Instruction，确认后将 Human Review 设为 Approved。")
+
+        links = {source.url: "原始材料"}
+        for archive in [source.archive, *source.additional_archives]:
+            if archive:
+                links.setdefault(archive.url, "已归档阅读")
+        for url in getattr(proposal, "review_references", []):
+            links.setdefault(url, "相关工作")
+        if source.kind == "brainstorm":
+            for url in source.metadata.get("evidence", []):
+                links.setdefault(url, "研究依据")
+        details.extend(f"[{label}]({url})" for url, label in links.items() if url)
+        if details:
+            nested = "\n".join("\t" + line for part in details for line in part.splitlines())
+            label = "核对依据与原记录" if proposal.kind == "resolution" else "安排与参考材料"
+            lines.append(f"<details>\n<summary>{label}</summary>\n{nested}\n</details>")
         if proposal.kind == "retention":
             artifact = proposal.retention
-            lines.extend([
-                "## Proposed workflow: Retain reviewed material",
-                f"Destination: {self._destination(artifact)}",
-                f"Archive title: {artifact.title}",
-                f"Retention reason: {artifact.reason}",
-                "Edit the material below or add Human Instruction, then set Human Review to Approved to publish.",
-                "## Material to retain", artifact.content,
-            ])
-        elif proposal.kind == "resolution":
-            lines.extend(["## Decision needed", *proposal.questions,
-                          "Choose Resolve to accept the suggested action, or add Human Instruction first. "
-                          "Choose Rejected to stop and keep the existing work."])
-        elif proposal.kind == "clarification":
-            lines.extend([
-                "## Input needed",
-                *[f"{index}. {question}" for index, question in enumerate(proposal.questions, start=1)],
-                "Reply in Human Instruction, then set Human Review to Revision Requested "
-                "to submit your answer. Approved with an answer also submits it. "
-                "The answer returns to the source for a fresh proposal before execution.",
-            ])
-        else:
-            if proposal.selected_action is not None:
-                selected = proposal.selected_action
-                lines.extend([f"## Proposed workflow: {selected.name or selected.id}", selected.description])
-            lines.extend([
-                f"Purpose: {proposal.purpose}",
-                f"Action: {proposal.action}",
-                "Plan:",
-                *[f"{index}. {step}" for index, step in enumerate(proposal.plan, start=1)],
-                f"Expected result: {proposal.expected_result}",
-            ])
-            if proposal.execution_plan is not None:
-                lines.extend(["## Confirmed execution plan", proposal.execution_plan.markdown()])
-            lines.extend([
-                "## Your review",
-                "This page body previews the saved proposal version. Execution uses that version and the current Human Instruction field. "
-                "For a reminder, write it in Human Instruction and set Human Review to Approved. "
-                "For a change of scope, describe the change in Human Instruction and select Revision Requested.",
-            ])
-        report = "\n\n".join(lines)
-        return report
+            lines.extend([f"Destination: {self._destination(artifact)}", f"留存标题　{artifact.title}",
+                          "## Material to retain", artifact.content])
+        elif proposal.kind == "execution":
+            lines.append("Human Review 选 Approved 即授权本次工作。请在 Human Instruction 写明补充要求，"
+                         "如需调整范围请选 Revision Requested。")
+        return "\n\n".join(lines)
 
     @trace_call("component", "workbench.initialize_schema")
     def initialize_schema(self) -> None:
@@ -629,21 +642,6 @@ class Workbench(WorkbenchProtocol):
             ensure_rich_text(client, self.settings.workbench_data_source_id, "Source Kind")
             ensure_rich_text(client, self.settings.workbench_data_source_id, "Execution Error")
             ensure_rich_text(client, self.settings.workbench_data_source_id, "Selected Action")
-
-    def _report_source(self, item: WorkbenchItem) -> SourceMaterial:
-        """Build display provenance without rereading a raw input database.
-
-        Args:
-            item: Runtime-owned proposal snapshot.
-
-        Returns:
-            Source identity needed by the report renderer.
-        """
-        source = SourceMaterial(
-            kind=item.source_kind or "inbox", page_id="", url=item.source_url,
-            title=item.title, text="", revision="", archive=item.source_archive,
-        )
-        return source
 
     def _confirm_publication(
         self, client: Client, page_id: str, key: str, properties: dict | None = None,

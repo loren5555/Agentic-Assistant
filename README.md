@@ -37,6 +37,8 @@ Inbox / TODO / Notero / SimpRead / Papers / Feed / Interests
                          |
                   Router: select action
                          |
+                  Writer: explain the decision
+                         |
                      Workbench
                          |
                   Human approval
@@ -52,12 +54,13 @@ Inbox / TODO / Notero / SimpRead / Papers / Feed / Interests
 
 Organizer understands input and possible outcomes; Proposer proposes execution or
 clarification. Router selects one capability before an execution proposal is published.
-Workbench displays the saved capability, scope and expected result for approval.
+Writer explains the decision in Workbench, including the proposed work and the
+result to expect. The saved capability and approval scope govern execution.
 After approval, the dispatcher uses that saved choice. Router returns only an action
 identifier; each selected component prepares its own parameters and output.
 Clarification proposals explain the missing user-owned information and ask focused
 questions in Workbench with Status = Needs Input.
-Neither executes it. Workers consume one complete approved source snapshot containing
+Workers consume one complete approved source snapshot containing
 original content, supplements and prior work. They do not interpret Revision/Reject
 statuses or select the next workflow.
 
@@ -194,6 +197,7 @@ uv run python -m assistant run recommend-papers
 | propose-tasks | Pending Inbox; elevated TODO | Inbox reading briefs where useful, Workbench proposals for follow-up |
 | brainstorm-material | A new Papers, Knowledge or Idea research note | Exploration report and individually reviewable proposals |
 | brainstorm-idea | A question in an active Idea | Exploration report with evidence, possible next steps and Workbench links |
+| review-projects | Active Ideas or ongoing Projects and related records | [Research progress and source links](#resume-a-research-thread) in Projects, with a read-only preview option |
 | organize-papers | Pending Notero records | Papers reading briefs and optional Workbench follow-up |
 | organize-articles | Pending SimpRead clips | Knowledge or Papers briefs and optional Workbench follow-up |
 | process-signals | Papers/Feed/Discovery Pool with Follow Up checked; explicitly pending Interests | Workbench proposals on the original records |
@@ -247,11 +251,70 @@ Use `resume WORKFLOW_ID` with the same application version and configuration
 to recover from the failed step. DBOS reuses the confirmed publication and
 any saved project plan.
 
+#### Resume a research thread
+
+Use an active Idea or an Active/Planning Project as a starting point. For example,
+set `PAGE_ID` to the page ID of the Idea you want to revisit. Inspect the notes,
+current projects, linked proposals and candidate sources first.
+
+```bash
+uv run python -m assistant run review-projects --preview --page "$PAGE_ID"
+```
+
+Preview reads Notion directly. It makes no model call, starts no job and changes
+no records. Check the Workbench status and review fields alongside each link.
+An open proposal describes work awaiting a decision. The preview also flags
+shortened excerpts and limited catalog coverage. Without a page ID it samples
+the catalog independently of the service's review rotation.
+
+To have the configured Steward assess the evidence and update Projects, run
+either command with `serve` running.
+
+```bash
+uv run python -m assistant run review-projects --page "$PAGE_ID"
+uv run python -m assistant run review-projects
+```
+
+A batch rotates through up to two active Ideas and one ongoing Project from the
+100 most recently edited pages of each collection. Use `--page` to reach an older
+entry. Each review checks up to eight related records across configured Workbench,
+Knowledge, Papers and Sparks sources. It uses title matches, source references
+and recent BrainStorm proposals that cite the topic in their text. The configured
+Codex model receives private excerpts with web search disabled. It can leave the
+project unchanged, reuse a project or create one for a sustained Idea.
+
+Look for **项目回顾** on the Project page. Each new entry records the current
+understanding, supported progress and any next question. Selected materials are
+linked on the page. Human notes and earlier judgments remain in place. Reviews
+leave Tasks and proposal approvals untouched. A repeated evidence version reuses
+the earlier decision (`reused` in the result). New Idea revisions, changes to a
+Project's goal or title, and changed evidence can prompt a fresh decision.
+An appended note alone does not start another review of that Project.
+
+Enable **回顾研究项目** in the maintenance panel to schedule a regular review.
+The example configuration has a disabled Saturday 11:00 Asia/Shanghai schedule.
+For file-based configuration set `runtime.schedules.review-projects.enabled` to
+`true`, then sync schedules or restart the service.
+
+BrainStorm, Proposer and approved question investigations read short excerpts
+from up to two related active projects through `ResearchContextProtocol`.
+The default Notion reader uses project titles, goals and explicit project
+references. It has no write methods and reads current records on each lookup.
+AMiner deep research receives the approved question and deliverable only.
+Switching the research context reader in `Services` leaves human Projects and
+their maintenance workflow intact.
+
 ### Workbench review cycle
 
 Each managed row represents one proposal version. Read **Status** first. The
 assistant maintains it. Use **Human Review** to decide what may be done and
 **Result Review** to assess what was delivered.
+
+Start with the question or recommendation at the top of a new proposal. Check what
+your approval authorizes now, especially when the proposed deliverable is a plan.
+When earlier work needs a decision, look for what changed and how that affects
+the existing result. If Writer is unavailable, the page uses the proposal details
+directly. Existing pages keep their original text.
 
 | Status and deliverable | Your decision | What happens on the next pass |
 | --- | --- | --- |
@@ -335,6 +398,8 @@ To revisit a specific Idea with the latest library and web evidence, copy its No
 `uv run python -m assistant run brainstorm-idea --page "$IDEA_PAGE_ID" --refresh`.
 Each new submission starts a new round. Reusing the printed request ID retries that same round.
 Both BrainStorm commands support this option. Scheduled runs continue to skip explored revisions.
+After a project review, use `--refresh` to reconsider an unchanged seed with the
+latest project context. A project edit alone does not resubmit prior proposals.
 
 BrainStorm gives Codex the selected research note and a bounded selection of
 library history, with web search available for public evidence. The report keeps
@@ -514,7 +579,15 @@ or day. In execution history, open **收集研究候选** and the edition report
 what each column searched for, its candidates, follow-up searches and actual publications.
 Discovery Pool supports a quick skim in Chinese. Research Feed articles, summaries,
 captions and recommendation reasons default to Simplified Chinese. Original source
-titles and technical terms are preserved.
+titles and technical terms are preserved. New Research Feed entries use the existing
+**Agent Summary** and **Agent Rationale** fields for a quick read. The summary
+indicates what was reviewed. **Evidence Level** uses matching Notion options.
+
+The control panel overview shows what needs your attention first, from resolving
+changes or supplying information to checking results, approving work and choosing
+what to retain. The most recently updated items lead each group. Check the latest
+edition and watched Ideas for coverage gaps, even when the workflow completed.
+Technical failures from the last seven days appear separately.
 See the [column criteria and sources](docs/research-collection.md).
 
 ### Follow an Idea for focused paper leads
@@ -529,6 +602,8 @@ to its page ID in your local config and give the integration read and update
 access. Under **研究简报**, add one top-level Notion heading 3 named **你可能关心**.
 Put a dedicated callout with the 🔎 emoji immediately after the heading. The
 recommendation run replaces the text inside this callout with the latest edition.
+If the first response differs from the expected text or links, the assistant
+reads the callout again before reporting a verification failure.
 
 For a searchable history, set `notion.focused_research_feed_data_source_id` to the
 dedicated **Focused Research Feed** data source. Give the Notion integration

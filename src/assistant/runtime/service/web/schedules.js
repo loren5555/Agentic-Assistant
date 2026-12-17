@@ -319,12 +319,13 @@ function runFields() {
   const canRefresh = $('run-job-select').value.startsWith('brainstorm-') && Boolean($('run-page').value.trim());
   $('run-refresh-label').hidden = !canRefresh;
   if (!canRefresh) $('run-refresh').checked = false;
-  $('run-page-label').hidden = !['organize-papers', 'organize-articles', 'brainstorm-material', 'brainstorm-idea'].includes($('run-job-select').value);
+  $('run-page-label').hidden = !['organize-papers', 'organize-articles', 'brainstorm-material', 'brainstorm-idea', 'review-projects'].includes($('run-job-select').value);
 }
 
 const descriptions = {
   "brainstorm-material": "从一篇论文、知识笔记或 Idea 研究记录出发，结合历史积累与公开资料寻找关联。报告中的独立提议可分别审批。",
   "brainstorm-idea": "围绕一个在研 Idea 寻找解释、方法和可验证的实验，把值得决策的条目提交 Workbench。",
+  "review-projects": "回顾在研 Idea 与项目，核对已有提案和保存的材料，将当前认识、进展和待查问题补入项目。",
   "propose-tasks": "归档 Inbox 中可复用的材料，将后续工作和 Elevated TODO 提交至 Workbench。",
   "organize-papers": "读取 Notero 中待处理的论文，将有依据的阅读摘要存入 Papers，有后续任务时再向 Workbench 提案。",
   "organize-articles": "读取简悦收藏的待处理文章，将有价值的材料归入 Knowledge 或 Papers，需要跟进时提交 Workbench。",

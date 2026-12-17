@@ -17,6 +17,12 @@ JOB_HELP = {
                        "command output or execution history. Review each proposed next step in Workbench.",
         "epilog": "Example: python -m assistant run brainstorm-idea",
     },
+    "review-projects": {
+        "help": "Review active Ideas and Projects against proposals and saved materials.",
+        "description": "Revisit up to two active Ideas and one Project. Link evidence and append "
+                       "current understanding and unresolved questions without opening human tasks.",
+        "epilog": "Example: python -m assistant run review-projects --preview --page PAGE_ID",
+    },
     "propose-tasks": {
         "help": "Propose work from Inbox, elevated TODOs and revised BrainStorm candidates.",
         "description": (
@@ -288,6 +294,10 @@ Use serve for recurring schedules, or resume WORKFLOW_ID to recover a failed run
     jobs = run.add_subparsers(dest="job", required=True, title="jobs", metavar="JOB")
     for name, documentation in JOB_HELP.items():
         job = jobs.add_parser(name, formatter_class=formatter, parents=[verbose_options, submission_options], **documentation)
+        if name == "review-projects":
+            job.add_argument("--page", metavar="PAGE_ID", help="Review this active Notion Idea or Project only.")
+            job.add_argument("--preview", action="store_true",
+                             help="Inspect starting notes, related projects and sources locally. No model call, service job or Notion writes.")
         if name in {"brainstorm-material", "brainstorm-idea"}:
             job.add_argument("--refresh", action="store_true", help="Explore the specified --page again with current evidence. Reuse --request-id when retrying the same round.")
             job.add_argument("--page", metavar="PAGE_ID", help="Explore this Notion page. "
@@ -320,7 +330,7 @@ Use serve for recurring schedules, or resume WORKFLOW_ID to recover a failed run
   Use six cron fields: second minute hour day-of-month month day-of-week.
   Timezone: Asia/Shanghai. The example proposes tasks at 07:00 and processes reviews every
   15 minutes. With schedules: {} (default), the service still accepts manual jobs.
-  Available jobs: propose-tasks, process-workbench, organize-papers,
+  Available jobs: review-projects, propose-tasks, process-workbench, organize-papers,
   organize-articles, process-signals, reconcile-feedback, recommend-papers,
   recommend-papers-deep, recommend-papers-light, brainstorm-material, brainstorm-idea.
 

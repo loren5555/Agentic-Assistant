@@ -31,6 +31,7 @@ from assistant.components.recommendations.recommender.protocol import Recommende
 from assistant.components.data.discovery_pool.protocol import DiscoveryPoolProtocol
 from assistant.components.data.memory.protocol import MemoryProtocol
 from assistant.components.data.publisher.protocol import PublisherProtocol
+from assistant.components.data.research_context import ResearchContextProtocol
 from assistant.components.data.research_feed.protocol import ResearchFeedProtocol
 from assistant.components.data.sources.models import SourceKind
 from assistant.components.data.sources.protocol import SourceProcessor
@@ -122,6 +123,13 @@ class Services:
         return publisher
 
     @cached_property
+    def research_context(self) -> ResearchContextProtocol:
+        """Provide read-only research history independently of the Project Steward."""
+        from plugins.data.project_steward.context import NotionResearchContext
+
+        return NotionResearchContext(self.config.provider_options.get("notion", {}))
+
+    @cached_property
     def project_steward_destination(self) -> str | None:
         """Identify the pair of configured databases across a DBOS recovery."""
         options = self.config.provider_options.get("notion", {})
@@ -196,7 +204,8 @@ class Services:
         """Provide item-level proposal drafting."""
         name = self.config.providers.proposer
         plugin = get_plugin("coordination.proposer", name)
-        service = plugin.Proposer(self.config.provider_options[name], workspace=self.workspace)
+        service = plugin.Proposer(self.config.provider_options[name], workspace=self.workspace,
+                                  research_context=self.research_context)
         return service
 
     @cached_property

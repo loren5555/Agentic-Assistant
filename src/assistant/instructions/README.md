@@ -9,6 +9,7 @@ is used when local and Codex providers implement the same responsibility.
 | --- | --- | --- |
 | Understand an input | [organize-input](organize-input.md) | Organizer |
 | Propose outstanding work | [propose-task](propose-task.md) | Proposer |
+| Explain a decision in Workbench | [write-proposal](write-proposal.md) | Writer |
 | Review exploration candidates | [assess-exploration](assess-exploration.md) | Proposer Assessor |
 | Select a capability | [route-task](route-task.md) | Router, local / Codex |
 | Explore research connections | [explore-research](explore-research.md) | BrainStorm |
@@ -43,6 +44,12 @@ also loads [paper](write-paper.md), [knowledge](write-knowledge.md),
 [report](write-report.md) or [feed](write-feed.md) requirements for the requested format.
 The introduction belongs at the start of manuscript `content`; catalog `summary` serves
 quick browsing separately.
+
+For Workbench, [write-proposal](write-proposal.md) guides how Writer explains a
+decision to a returning researcher. Proposer supplies the suggestion and Router
+selects the capability for executable work. Writer describes the effect of the
+current decision. The approved scope and execution parameters stay separate
+from the text prepared for the reader.
 
 Keep first-read explanations and searchable headings in the introductory section so
 compact calls receive both. Full guidance adds worked examples, evidence boundaries
@@ -110,3 +117,4 @@ demonstration supports. Understanding Daily explains a useful concept with a con
 | P34 | [plan-focused-search](plan-focused-search.md) |
 | P35 | [assess-focused-paper](assess-focused-paper.md) |
 | P36 | [maintain-projects](maintain-projects.md) |
+| P37 | [write-proposal](write-proposal.md) |
