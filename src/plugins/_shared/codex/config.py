@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import shutil
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from plugins.execution.tools import RoleTools
 
@@ -36,7 +36,8 @@ class CodexSettings(BaseModel):
         evidence_timeout_seconds: Deadline for reading one candidate.
         writer_model: General manuscript model, with optional paper/feed overrides.
         writer_effort: Reasoning effort used when no writing-profile override is set.
-        writer_timeout_seconds: Deadline for one supplied-material manuscript.
+        writer_web_search: Permit public verification within the writing commission.
+        writer_timeout_seconds: Deadline for one manuscript, including verification.
         planner_model: Model for a concrete, separately reviewed execution plan.
         planner_effort: Planning reasoning effort.
         planner_timeout_seconds: Deadline including public prerequisite research.
@@ -58,6 +59,7 @@ class CodexSettings(BaseModel):
     illustrator_timeout_seconds: float = Field(default=300, gt=0)
     writer_model: str | None = None
     writer_effort: str | None = "medium"
+    writer_web_search: StrictBool = True
     writer_timeout_seconds: float = Field(default=300, gt=0)
     paper_writer_model: str | None = None
     paper_writer_effort: str | None = None

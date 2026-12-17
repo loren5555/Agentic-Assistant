@@ -103,12 +103,16 @@ class ObserveRequests(AbstractCapability):
                 definition = definitions.get(name)
                 calls.append({"name": name, "id": part.get("tool_call_id"), "arguments": part.get("args"),
                               "kind": definition.kind if definition else part["kind"]})
-            results = {part.get("tool_call_id"): part.get("content") for part in output
+            results = {part.get("tool_call_id"): part for part in output
                        if part["kind"] in {"native-tool-return", "builtin-tool-return"}}
             for call in calls:
                 if call["id"] in results:
-                    call["result"] = results[call["id"]]
-                    call["executed"] = True
+                    returned = results[call["id"]]
+                    call["result"] = returned.get("content")
+                    call["status"] = returned.get("outcome")
+                    if isinstance(call["result"], dict) and call["result"].get("status"):
+                        call["status"] = call["result"]["status"]
+                    call["executed"] = call["status"] not in ("denied", "skipped")
             trace.tools = list(dict.fromkeys([*trace.tools, *(call["name"] for call in calls)]))
             trace.detail.update(model_output=output)
             trace.detail.setdefault("coverage", {})["model_output"] = "response"
@@ -147,7 +151,5 @@ async def run_agent(agent, prompt, *, deadline=None, **kwargs):
             trace.finish(error=observer.observed_error(error))
         raise
     with observation():
-        trace.detail["result"] = trace.bounded(result.output)
-        trace.detail.setdefault("coverage", {})["result"] = "validated_agent_output"
-        trace.finish()
+        trace.finish(result=result.output)
     return result

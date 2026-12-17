@@ -1440,6 +1440,51 @@ main {font-variant-numeric:tabular-nums}
   margin-bottom: 14px;
 }
 
+.draft-summary {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+#agent-demo-list :is(.draft-ready, .draft-blocked) {
+  display: block;
+  white-space: nowrap;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.draft-ready {
+  color: var(--accent);
+}
+
+.draft-blocked {
+  border-inline-start: 3px solid var(--amber);
+  padding-inline-start: 8px;
+  color: var(--text);
+}
+
+.search-history {
+  margin: 0;
+  padding-inline-start: 22px;
+  overflow-wrap: anywhere;
+}
+
+.search-history li {
+  padding: 6px 0 12px;
+}
+
+.search-links {
+  display: grid;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.search-links a {
+  white-space: normal;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .invocation-record .record-fields {
   gap: 6px 14px;
   margin: 0;
@@ -1529,7 +1574,8 @@ main {font-variant-numeric:tabular-nums}
   cursor: pointer;
 }
 
-.research-item-actions a:focus-visible, .execution-timeline a:focus-visible, .activity-section a:focus-visible {
+.research-item-actions a:focus-visible, .execution-timeline a:focus-visible, .activity-section a:focus-visible,
+.search-links a:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }

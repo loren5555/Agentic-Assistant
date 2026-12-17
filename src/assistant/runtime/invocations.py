@@ -16,6 +16,7 @@ from uuid import uuid4
 from dbos import DBOS
 from pydantic import BaseModel
 
+from assistant.runtime.web_search import web_searches
 from logger import get_logger
 from logger.call_context import current_call_path
 
@@ -216,7 +217,7 @@ class Invocation:
         self.model = None
         step = DBOS.step_status
         self.attempt = step.current_attempt + 1 if step and step.current_attempt is not None else (1 if step else None)
-        self.time = None
+        self.time = now_ms()
         self.ended_at = None
         self.status = "running"
         self.usage = {}
@@ -224,16 +225,22 @@ class Invocation:
         self.detail = {"turns": [], "truncated": False}
 
     def save(self, *, provider=None, model=None) -> None:
-        if self.time is None:
-            self.time = now_ms()
         if provider is not None:
             self.provider = provider
         if model is not None:
             self.model = model
         try:
             bounded = BoundedPayload()
+            # Preserve outcomes and search evidence even if a long manuscript
+            # or repeated request history consumes the rest of the trace.
+            priority = {key: self.detail[key] for key in ("error", "ready_to_publish", "missing_material")
+                        if key in self.detail}
+            if searches := web_searches(self.detail["turns"]):
+                summary = BoundedPayload(limit=32000)
+                priority["web_searches"] = summary.clean(searches)
+                bounded.truncated = summary.truncated
             fields_first = {key: value for key, value in self.detail.items() if key != "turns"}
-            data = bounded.clean({**fields_first, "turns": self.detail["turns"]})
+            data = bounded.clean({**priority, **fields_first, "turns": self.detail["turns"]})
             data["truncated"] = bounded.truncated or self.detail["truncated"]
             with closing(_connect(self.directory)) as db, db:
                 db.execute("""INSERT INTO invocations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -265,13 +272,18 @@ class Invocation:
         turns.append(turn)
         return turn
 
-    def finish(self, *, error=None) -> None:
-        if self.time is None:
-            return
+    def finish(self, *, error=None, result=None) -> None:
+        """Keep a validated draft's decision independent of transport success."""
         self.ended_at = now_ms()
         self.status = status_for(error) if error is not None else "success"
         if error is not None:
             self.detail["error"] = self.bounded(error_data(error))
+        elif result is not None:
+            if self.component == "writer.write" and isinstance(getattr(result, "ready_to_publish", None), bool):
+                self.detail.update(ready_to_publish=result.ready_to_publish,
+                                   missing_material=self.bounded(result.missing_material))
+            self.detail["result"] = self.bounded(result)
+            self.detail.setdefault("coverage", {})["result"] = "validated_agent_output"
         self.save()
 
 

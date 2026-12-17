@@ -126,11 +126,6 @@ async def run_web_research[T: BaseModel](
             command.extend(["-c", "features.code_mode=false"])
         command.append("-")
 
-        process = await asyncio.create_subprocess_exec(
-            *command, cwd=workspace, env=environment,
-            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
         trace = invocation("codex")
         if trace is not None:
             with observation():
@@ -139,8 +134,13 @@ async def run_web_research[T: BaseModel](
                                                 "mcp_servers": list(mcp_servers or {}),
                                                 "mcp_tools": {name: options.get("enabled_tools", [])
                                                               for name, options in (mcp_servers or {}).items()}})
-        communication = asyncio.create_task(process.communicate(prompt.encode()))
         try:
+            process = await asyncio.create_subprocess_exec(
+                *command, cwd=workspace, env=environment,
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            communication = asyncio.create_task(process.communicate(prompt.encode()))
             try:
                 stdout, stderr = await asyncio.wait_for(
                     asyncio.shield(communication), timeout=timeout_seconds,
@@ -185,7 +185,5 @@ async def run_web_research[T: BaseModel](
             raise
         if trace is not None:
             with observation():
-                trace.detail["result"] = trace.bounded(result)
-                trace.detail["coverage"]["result"] = "validated_agent_output"
-                trace.finish()
+                trace.finish(result=result)
         return result, telemetry

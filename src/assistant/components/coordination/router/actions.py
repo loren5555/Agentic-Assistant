@@ -45,9 +45,9 @@ EXECUTION_ACTIONS = [
         id="organize_material", accepts_external_report=True,
         name="Organize supplied material",
         description=(
-            "Organize supplied papers, articles or notes into evidence-scoped reading "
-            "notes, standalone tutorials or references with worked examples, reading metadata "
-            "and source attribution."
+            "Organize supplied papers, articles or notes into reading notes, tutorials or references "
+            "with worked examples, reading metadata and attribution. Check public primary sources "
+            "as needed within the authorized scope."
         ),
     ),
     ActionCandidate(

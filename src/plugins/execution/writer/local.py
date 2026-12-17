@@ -8,7 +8,11 @@ import asyncio
 from collections.abc import Mapping
 from time import monotonic
 
+from pydantic import StrictBool, TypeAdapter
 from pydantic_ai import Agent, NativeOutput
+from pydantic_ai.capabilities import NativeTool
+from pydantic_ai.models.openai import OpenAIResponsesModelSettings
+from pydantic_ai.native_tools import WebSearchTool
 from assistant.components.execution.writer.models import Draft, Manuscript, WritingRequest
 from plugins.execution.writer.composition import compose, can_illustrate
 from plugins.execution.writer.guidance import manuscript_instructions
@@ -23,6 +27,7 @@ class Writer:
     def __init__(self, options: Mapping[str, object], *, illustrator=None):
         """Bind shared model settings and optional paper/feed profile overrides."""
         self.options = options
+        self.web_search = TypeAdapter(StrictBool).validate_python(options.get("writer_web_search", True))
         self.timeout = float(options.get("writer_timeout_seconds") or options.get("brief_timeout_seconds") or 300)
         self.illustrator = illustrator
         self.logger = get_logger("plugins.execution.writer.local")
@@ -33,15 +38,25 @@ class Writer:
         return await compose(request, self._generate, self.illustrator)
 
     async def _generate(self, request: WritingRequest, review: str) -> Draft:
+        """Use the same evidence permissions for the initial draft and any revision."""
         options = self.options
         profile = request.format if request.format in {"paper", "feed"} else "writer"
         prefix = profile + "_writer" if profile != "writer" else "writer"
         model = options.get(prefix + "_model") or options.get("writer_model") or options["proposer_model"]
         effort = options.get(prefix + "_effort") or options.get("writer_effort") or options.get("proposer_effort")
-        agent = Agent(resolve_model(str(model)), output_type=NativeOutput(Draft),
-                      model_settings={"openai_reasoning_effort": effort} if effort else {},
-                      instructions=manuscript_instructions(request.format, illustrations=can_illustrate(request)))
-        prompt = request.model_dump_json() + review
+        web_search = self.web_search and request.web_search_allowed
+        settings = OpenAIResponsesModelSettings()
+        if effort:
+            settings["openai_reasoning_effort"] = effort
+        if web_search:
+            settings["openai_include_web_search_sources"] = True
+        agent = Agent(
+            resolve_model(str(model)), output_type=NativeOutput(Draft), model_settings=settings,
+            capabilities=[NativeTool(WebSearchTool())] if web_search else [],
+            instructions=manuscript_instructions(request.format, illustrations=can_illustrate(request),
+                                                web_search=web_search),
+        )
+        prompt = request.model_dump_json(exclude={"allow_web_search"}) + review
         timeout = float(options.get(prefix + "_timeout_seconds") or self.timeout)
         started = monotonic()
         self.logger.info("Writing %s: title=%r model=%s timeout=%.0fs input_characters=%d.",

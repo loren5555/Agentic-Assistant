@@ -1213,7 +1213,7 @@
         <mxCell id="21sep0" parent="21" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
           <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
         </mxCell>
-        <mxCell id="21body0" parent="21" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="title : str&#10;requirements : str&#10;human_instruction : str&#10;materials : dict&#10;existing_manuscript : str&#10;full_text_verified : bool">
+        <mxCell id="21body0" parent="21" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="title : str&#10;format : str&#10;requirements : str&#10;human_instruction : str&#10;materials : dict&#10;existing_manuscript : str&#10;full_text_verified : bool&#10;allow_web_search : bool?">
           <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
         </mxCell>
         <mxCell id="31" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">

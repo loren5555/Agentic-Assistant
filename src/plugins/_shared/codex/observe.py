@@ -1,5 +1,7 @@
 """Translate CLI observations into safe local invocation details."""
 
+from assistant.runtime.web_search import source_links
+
 
 def cli_started(trace, *, prompt, model, schema=None, tool_configuration=None):
     """Save what the application gave the CLI; provider-side instructions are opaque."""
@@ -68,9 +70,18 @@ def cli_events(trace, process):
                 ("status", ("status", "exit_code")),
             ):
                 for alias in aliases:
-                    if alias in item:
+                    if alias in item and item[alias] is not None:
                         observed[field] = trace.bounded(item[alias])
                         break
+            if item_type == "web_search":
+                for field in ("query", "error"):
+                    if item.get(field):
+                        observed[field] = trace.bounded(item[field])
+                if isinstance(item.get("sources"), list):
+                    observed["sources"] = trace.bounded(source_links(item["sources"]))
+                if item.get("error") and not item.get("status"):
+                    observed["status"] = "failed"
+                observed["executed"] = kind == "item.completed"
             if observed["name"] not in trace.tools and len(trace.tools) < 48:
                 trace.tools.append(observed["name"])
     if process.usage:

@@ -13,7 +13,7 @@ _DELIVERY = {
     "propose_direction": "根据现有材料提出研究方向，说明依据和可继续调查的问题。",
     "answer_directly": "依据已有知识和所给材料直接回答。",
     "complete_task": "使用所给材料完成这项任务并交付结果。",
-    "organize_material": "将所给材料整理成可供验收的阅读笔记或参考资料。",
+    "organize_material": "将所给材料整理成阅读笔记或参考资料，遵循委托的材料范围，按需核对公开的一手来源。",
 }
 RESERVED_REVIEW_TEXT = re.compile(r"## (?:Material to retain|External report)|\{\{illustration|Workflow:|"
                        r"(?<![\w/])[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12,}(?!\w)", re.I)

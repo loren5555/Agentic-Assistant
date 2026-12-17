@@ -4,7 +4,9 @@ The newspaper collects before editing. One Collector searches for four kinds of 
 It reads interests, publication coverage, current Pool stock and reusable queries.
 The Pool keeps one record per discovery and retains why it may suit a column.
 Recommender uses the reading evidence to select articles by column. Writer prepares
-each article for the Research Feed. Explicit Workbench follow-up remains a separate task.
+each article for the Research Feed and can check specific claims against public
+primary sources while drafting. These checks leave the selection decision and
+recorded reading depth intact. Explicit Workbench follow-up remains a separate task.
 
 | Column | Reader's question | Where Collector looks |
 | --- | --- | --- |

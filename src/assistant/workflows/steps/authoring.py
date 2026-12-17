@@ -70,9 +70,15 @@ async def author(services, source: SourceMaterial, assignment: RetainedArtifact,
             materials.update(proposal=item.proposal.context_data,
                              result=item.result.context_data if item.result else None,
                              result_feedback=item.result_feedback)
+        # Acceptance authorizes archiving the reviewed result, not a fresh investigation.
+        allow_web_search = item is None or (
+            item.status == "Open" and item.human_review == "Approved"
+            and item.selected_action_id == "organize_material"
+        )
         request = WritingRequest(title=assignment.title, format=assignment.kind,
                                  requirements=assignment.reason + "\n" + assignment.content,
                                  human_instruction=item.human_instruction if item else source.supplement,
+                                 allow_web_search=allow_web_search,
                                  materials=materials, full_text_verified=source.full_text_verified)
         manuscript = await services.writer.write(request)
         if not manuscript.ready_to_publish:

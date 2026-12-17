@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StrictBool
 
 from plugins.execution.tools import RoleTools
 
@@ -77,6 +77,7 @@ class LocalSettings(BaseModel):
     paper_writer_effort: str = 'medium'
     writer_model: str | None = None
     writer_effort: str | None = None
+    writer_web_search: StrictBool = True
     writer_timeout_seconds: float = 300
     paper_writer_timeout_seconds: float | None = None
     feed_writer_timeout_seconds: float | None = None

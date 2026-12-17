@@ -12,10 +12,11 @@ from threading import Lock
 
 from assistant.runtime.invocations import BoundedPayload, safe_payload
 from assistant.runtime.serialization import ComponentSerializer
+from assistant.runtime.web_search import source_links, web_searches
 from .metadata import JOB_LABELS, label
 from .presentation import error_message
 from .step_reports import build_report, clean, saved_url, values
-from .trace_store import SUMMARY_FIELDS, attach_invocations, recorded_summary
+from .trace_store import RECORDED_COLUMNS, attach_invocations, recorded_summary
 
 # Only operations with a user-visible purpose enter the activity timeline.
 STEPS = {
@@ -192,7 +193,8 @@ def call_data(step, obj, role):
                 provider = "Codex"
         model = clean(event.get("model_name")) or model
         for part in event_parts(event):
-            if part.get("part_kind") == "tool-call" and (name := clean(part.get("tool_name"))):
+            name = clean(part.get("tool_name"))
+            if name and part.get("part_kind") in {"tool-call", "native-tool-call", "builtin-tool-call"}:
                 tools.append(name)
         item = values(event.get("item"))
         if event.get("type") == "item.completed" and item.get("type") in {"web_search","mcp_tool_call","command_execution"}:
@@ -665,7 +667,6 @@ class UsageTotals:
                 "artifacts": len({m[1] for m in metrics if m[0] == "artifact"})}
 
 
-RECORDED_COLUMNS = ", ".join(f"i.{field}" for field in SUMMARY_FIELDS)
 HISTORICAL_TIME = "COALESCE(o.started_at_epoch_ms,o.completed_at_epoch_ms,0)"
 HISTORICAL_ID = "printf('h-%019d',o.rowid)"
 APP_WORKFLOW = "(w.application_name='assistant' OR w.application_name IS NULL)"
@@ -794,21 +795,29 @@ def _historical_turns(events):
             if kind == "text":
                 turn["output"].append({"kind": kind, "content": part.get("content")})
             elif kind in {"tool-call", "native-tool-call", "builtin-tool-call"}:
-                call = {"name": part.get("tool_name"), "id": part.get("tool_call_id"), "arguments": part.get("args")}
+                call = {"name": part.get("tool_name"), "kind": kind,
+                        "id": part.get("tool_call_id"), "arguments": part.get("args")}
                 turn["tool_calls"].append(call)
                 tools[call["id"]] = call
             elif kind in {"native-tool-return", "builtin-tool-return"} and part.get("tool_call_id") in tools:
-                tools[part["tool_call_id"]]["result"] = part.get("content")
+                tools[part["tool_call_id"]].update(result=part.get("content"), status=part.get("outcome"))
         if entry.get("type") == "item.completed":
             item = values(entry.get("item"))
             kind = item.get("type")
             if kind == "agent_message":
                 turn["output"].append(item.get("text"))
             elif kind in {"web_search", "mcp_tool_call", "command_execution"}:
-                turn["tool_calls"].append({"name": item.get("tool") or kind, "id": item.get("id"),
+                call = {
+                    "name": item.get("tool") or kind, "id": item.get("id"), "kind": kind,
                     "arguments": item.get("arguments", item.get("action", item.get("query", item.get("command")))),
                     "result": item.get("result", item.get("aggregated_output", item.get("error"))),
-                    "status": item.get("status", item.get("exit_code"))})
+                    "status": item.get("status", item.get("exit_code")),
+                }
+                if kind == "web_search":
+                    call.update(query=item.get("query"), error=item.get("error"), executed=True)
+                    if isinstance(item.get("sources"), list):
+                        call["sources"] = source_links(item["sources"])
+                turn["tool_calls"].append(call)
         if entry.get("usage"):
             turn["usage"] = entry["usage"]
         if event_type == "turn.failed" and entry.get("error"):
@@ -831,7 +840,7 @@ def call_detail(metadata, call_id):
         if call_id.startswith("i-"):
             if not attach_invocations(db, metadata):
                 return None
-            row = db.execute(f"""SELECT i.*, w.status AS workflow_status, w.name,w.attributes
+            row = db.execute(f"""SELECT {RECORDED_COLUMNS}, i.detail, w.status AS workflow_status, w.name,w.attributes
               FROM model_history.invocations i JOIN workflow_status w ON w.workflow_uuid=i.workflow
               WHERE {APP_WORKFLOW} AND i.id=?""", (call_id,)).fetchone()
             if row is None:
@@ -841,6 +850,8 @@ def call_detail(metadata, call_id):
                               (row["workflow"], row["number"])).fetchone()
             capture = dict.fromkeys(("input", "instructions", "tools_available", "model_output", "result", "error"))
             capture.update(json.loads(row["detail"]))
+            if "web_searches" not in capture:
+                capture["web_searches"] = web_searches(capture.get("turns", []))
             # A later attempt can produce the durable output for this step.
             # Keep that result attached only to a recorded successful invocation.
             if summary["status"] != "success" and step is not None and step["error"] is None:
@@ -860,7 +871,8 @@ def call_detail(metadata, call_id):
         turns = _historical_turns(events[:240])
         first = turns[0] if turns else {}
         last = turns[-1] if turns else {}
-        capture = {"input": first.get("input"), "instructions": first.get("instructions"), "tools_available": None,
+        capture = {"web_searches": web_searches(turns), "input": first.get("input"),
+                   "instructions": first.get("instructions"), "tools_available": None,
                    "model_output": last.get("output") or None, "result": None,
                    "error": step["error"] or None, "turns": turns}
         bounded = BoundedPayload()

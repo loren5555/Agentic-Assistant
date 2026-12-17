@@ -847,6 +847,39 @@ its opening section plus an instruction about the reader's task. Each component
 continues to own the output language, evidence requirements and structured fields.
 Restart the service after editing the guide so all agent instances load the revision.
 
+### Writer source checks
+
+Writer can check a fact that matters to a manuscript, such as the syntax of a
+command in the official manual. Investigator handles questions that require
+collecting and comparing new evidence. A source check leaves the original reading
+depth and the approved scope of the assignment intact.
+
+| Assignment | Public web access while writing |
+| --- | --- |
+| New Paper or Knowledge entry, approved material organization, Research Feed article | Available for targeted checks |
+| Report from an approved public-source investigation | Available for checks within that investigation |
+| Proposal, direct answer, AMiner report, external result or archival of an accepted result | Supplied material only |
+| Idea, Spark or research interest | Supplied material only |
+
+The local Writer uses PydanticAI's native web search and the Codex Writer uses
+the CLI's web search. Both providers default to allowing checks on eligible
+assignments. To remove the tool entirely, set `writer_web_search: false` in
+the selected provider's `local` or `codex` section and restart the service.
+A request to use only supplied materials also guides the Writer's judgment.
+The provider switch enforces the restriction independently of the prompt.
+
+For an approved writing task, run `uv run python -m assistant run process-workbench`.
+In **Agent 调用**, open the Writer call to inspect the publication decision,
+missing evidence and search activity reported by the provider. An enabled tool
+can go unused when the supplied evidence suffices. A completed model call can
+still produce a draft that needs more evidence.
+
+If a required check fails during material organization, the Workbench batch stops
+and the item keeps its approval with an execution error. An optional test, such
+as compiling an example when a compiler is available, can be reported as unrun.
+Writer's web access supports reading public sources. It grants no local execution
+capability.
+
 ## Component input boundaries
 
 Source processors read original material and the current task. Reconciler uses a

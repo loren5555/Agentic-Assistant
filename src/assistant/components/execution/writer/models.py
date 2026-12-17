@@ -2,7 +2,7 @@
 from typing import Literal
 from pydantic.json_schema import SkipJsonSchema
 from assistant.components.execution.illustrator.models import Illustration, IllustrationRequest
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from assistant.components.execution.briefer.models import PaperReadingMetadata
 
 
@@ -25,7 +25,12 @@ class Manuscript(Draft):
 
 
 class WritingRequest(BaseModel):
-    """Supply a platform-independent commission and the evidence needed to write it."""
+    """Supply a platform-independent commission and the evidence needed to write it.
+
+    Attributes:
+        allow_web_search: False limits writing to supplied material. Reports require
+            explicit permission. Provider settings can disable all public checks.
+    """
 
     title: str
     format: Literal["paper", "knowledge", "report", "proposal", "feed", "spark", "idea", "research_interest"]
@@ -34,3 +39,11 @@ class WritingRequest(BaseModel):
     materials: dict = Field(default_factory=dict)
     existing_manuscript: str = ""
     full_text_verified: bool = False
+    allow_web_search: StrictBool | None = None
+
+    @property
+    def web_search_allowed(self) -> bool:
+        """Apply the commission's permission within its document format's limits."""
+        if self.format in {"paper", "knowledge", "feed"}:
+            return self.allow_web_search is not False
+        return self.format == "report" and self.allow_web_search is True

@@ -388,9 +388,17 @@ async def execute(self: WorkbenchWorkflows, task: TaskRequest, item: WorkbenchIt
 async def write_result(self, task: TaskRequest, result: TaskResult) -> TaskResult:
     from assistant.components.execution.writer.models import WritingRequest
     format = getattr(task.proposal, "deliverable_format", "direct")
+    selected = getattr(task.proposal, "selected_action", None)
+    # AMiner reports, supplied-material actions and older results without provenance stay offline.
+    allow_web_search = (
+        selected is not None and selected.id == "investigate_question"
+        and getattr(result, "action_id", None) == selected.id
+        and getattr(result, "delivery_source", None) == "executor"
+    )
     request = WritingRequest(
         title=task.proposal.title, format="report" if format == "direct" else format,
         requirements=task.proposal.expected_result, human_instruction=task.instruction,
+        allow_web_search=allow_web_search,
         materials={"proposal": task.proposal.context_data,
                    "source": task.source.context_data,
                    "research": result.context_data},

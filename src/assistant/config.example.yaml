@@ -91,7 +91,8 @@ local:
   worker_model: openai-chatgpt:gpt-6.2-sol
   worker_effort: medium
   worker_timeout_seconds: 180
-  writer_timeout_seconds: 300  # Supplied-material manuscript deadline.
+  writer_web_search: true  # Set false to disable public checks for all local Writer tasks.
+  writer_timeout_seconds: 300  # Manuscript deadline including verification.
   paper_writer_timeout_seconds: null  # Optional profile override.
   feed_writer_timeout_seconds: null
   curator_model: openai-chatgpt:gpt-6.1-sol
@@ -118,6 +119,7 @@ codex:
   timeout_seconds: 120
   executable: codex
   writer_model: gpt-6.1-sol
+  writer_web_search: true  # Set false to disable public checks for all Codex Writer tasks.
   writer_effort: medium
   writer_timeout_seconds: 300
   # Optional format-specific overrides; otherwise writer_model/effort apply.

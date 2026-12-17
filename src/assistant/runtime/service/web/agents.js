@@ -1,5 +1,5 @@
 // Read individual provider invocations only when their detail sheet is opened.
-import {$, api, el, button, date, duration, notice} from './ui.js';
+import {$, api, el, button, date, duration, externalLink, notice} from './ui.js';
 import {recordList, showRecord, fields, lines} from './records.js';
 import {openStep} from './executions.js';
 
@@ -19,6 +19,43 @@ const totalTokens = call => Number.isFinite(call.tokens_in) && Number.isFinite(c
   ? count(call.tokens_in + call.tokens_out)
   : missing;
 const recorded = value => value == null || value === '' ? missing : value;
+
+/** Show only a recorded decision for this draft, independent of invocation success. */
+export function draftDecision(call) {
+  if (call.module !== 'Writer') return null;
+  if (call.ready_to_publish === true) return '可发布';
+  if (call.ready_to_publish === false) return '暂不可发布';
+  return null;
+}
+
+/** Distinguish tool availability from provider-observed search events. */
+function searchSummary(call) {
+  const mode = call.tool_configuration?.web_search;
+  let configuration;
+  if (mode === 'live') configuration = '允许实时检索';
+  else if (mode === 'disabled') configuration = '未启用网页检索';
+  else if (Array.isArray(call.tools_available) &&
+    call.tools_available.some(tool => tool?.kind === 'provider_native' && tool.name === 'web_search')) {
+    configuration = '网页检索可用';
+  }
+  const count = call.web_searches.length;
+  const observed = count ? `网页检索记录 ${count} 条` : '未记录实际的网页检索操作';
+  return [configuration, observed].filter(Boolean).join(' · ');
+}
+
+/** Keep the publication decision visible while switching between trace entries. */
+function draftSummary(call, fallback) {
+  const summary = el('section', undefined, 'draft-summary');
+  const decision = draftDecision(call);
+  summary.append(el('strong', `本次稿件 · ${decision || '发布判断未记录'}`));
+  if (call.ready_to_publish === false) {
+    summary.classList.add('draft-blocked');
+    const reason = typeof call.missing_material === 'string' && call.missing_material.trim();
+    summary.append(el('p', reason || '未记录具体原因', 'trace-text'));
+  }
+  if (!fallback) summary.append(el('p', searchSummary(call), 'hint trace-text'));
+  return summary;
+}
 
 function payload(label, value, empty = '已记录为空') {
   const section = el('section', undefined, 'trace-payload');
@@ -41,7 +78,7 @@ function metadata(call, step, task) {
   const body = el('div', undefined, 'invocation-meta');
   body.append(fields([
     ['所属任务', task], ['业务步骤', recorded(step.action)],
-    ['模型', recorded(call.model)], ['状态', callStatus(call.status) || missing]
+    ['模型', recorded(call.model)], ['调用状态', callStatus(call.status) || missing]
   ]));
   const details = el('details');
   details.append(el('summary', '调用时间、来源与用量'), fields([
@@ -65,8 +102,8 @@ function toolActions(actions, call, turn) {
     return section;
   }
   const requests = actions.filter(action => action && action.kind !== 'output');
-  const confirmed = requests.filter(action => action.executed === true || call.harness === 'codex' ||
-    (action.executed == null && action.result != null && !['retry-prompt', 'denied'].includes(action.status)));
+  const confirmed = requests.filter(action => action.executed === true || (action.executed == null &&
+    (call.harness === 'codex' || action.result != null) && !['retry-prompt', 'denied'].includes(action.status)));
   const unconfirmed = requests.filter(action => !confirmed.includes(action));
   if (confirmed.length) section.append(toolList(confirmed));
   else section.append(el('p', '未记录已执行的工具调用', 'hint'));
@@ -76,19 +113,61 @@ function toolActions(actions, call, turn) {
   return section;
 }
 
+const toolStatuses = {
+  'tool-return': '已返回', 'retry-prompt': '返回重试提示', denied: '未获批准',
+  completed: '已完成', failed: '失败', in_progress: '最后记录为进行中',
+  interrupted: '已中断', unconfirmed: '执行未确认', ended: '已结束'
+};
+const toolStatus = status => Object.hasOwn(toolStatuses, status) ? toolStatuses[status] : callStatus(status);
+
 function toolList(actions) {
   const list = el('ol');
   for (const action of actions) {
     const row = el('li');
     const tool = el('details');
-    const status = callStatus(action.status) || ({
-      'tool-return': '已返回', 'retry-prompt': '返回重试提示', denied: '未获批准', completed: '已完成', failed: '失败'
-    })[action.status];
+    const status = toolStatus(action.status);
     tool.append(el('summary', [action.name || '工具名未记录', status].filter(Boolean).join(' · ')));
     if (Number.isInteger(action.status)) tool.append(el('p', `退出码 ${action.status}`, 'hint'));
     tool.append(payload('参数', action.arguments), payload('工具结果', action.result));
     if (action.error != null) tool.append(payload('工具错误', action.error));
     row.append(tool);
+    list.append(row);
+  }
+  return list;
+}
+
+/** Link only observed targets and returned sources, never URLs from the manuscript. */
+function searchLinks(search) {
+  const links = el('div', undefined, 'search-links');
+  const seen = new Set();
+  const targets = search.url ? [{url: search.url}] : [];
+  for (const source of [...targets, ...(search.sources || [])]) {
+    if (typeof source?.url !== 'string' || /…$|\[redacted\]/i.test(source.url)) continue;
+    const link = externalLink('', source.url);
+    if (!link || seen.has(link.href)) continue;
+    seen.add(link.href);
+    link.textContent = source.title ? `${source.title} · ${link.host} ↗` : `${link.href} ↗`;
+    links.append(link);
+  }
+  if (!links.childElementCount) links.append(el('span', '未记录可用的来源链接', 'hint'));
+  return links;
+}
+
+/** Present the observed search sequence with its original queries and results. */
+function showSearches(searches) {
+  const actions = {search: '搜索', open_page: '打开网页', find_in_page: '页内查找'};
+  const list = el('ol', undefined, 'search-history');
+  for (const search of searches) {
+    const row = el('li');
+    const label = Object.hasOwn(actions, search.action) ? actions[search.action] : '网页检索';
+    const status = toolStatus(search.status);
+    row.append(el('strong', [label, status].filter(Boolean).join(' · ')));
+    for (const query of search.queries || []) {
+      if (query) row.append(el('p', query, 'trace-text'));
+    }
+    if (search.pattern) row.append(el('p', search.pattern, 'trace-text'));
+    if (search.error) row.append(el('p', search.error, 'trace-text'));
+    row.append(searchLinks(search));
     list.append(row);
   }
   return list;
@@ -131,7 +210,14 @@ function showOutput(call, step, fallback) {
   if (!fallback) {
     if (call.module === 'Writer' && typeof call.result?.content === 'string') {
       const {content, ...metadata} = call.result;
-      body.append(payload('Writer 手稿', content), payload('手稿信息', metadata));
+      if (draftDecision(call)) {
+        if (metadata.ready_to_publish === call.ready_to_publish) delete metadata.ready_to_publish;
+        if (!metadata.missing_material || (!call.ready_to_publish && metadata.missing_material === call.missing_material)) {
+          delete metadata.missing_material;
+        }
+      }
+      body.append(payload('Writer 手稿', content));
+      if (Object.keys(metadata).length) body.append(payload('手稿信息', metadata));
     } else {
       body.append(payload(businessLabel, call.result));
     }
@@ -167,6 +253,9 @@ function traceNavigator(call, step, fallback) {
     ...(call.turns || []).filter(Boolean).map((turn, index) => [`第 ${turn.number ?? index + 1} 轮`, () => showTurn(turn, call)]),
     ['调用结果', () => showOutput(call, step, fallback)]
   ];
+  if (call.module === 'Writer' && call.web_searches.length) {
+    entries.unshift(['网页检索', () => showSearches(call.web_searches)]);
+  }
   let selected = 0;
   const controls = entries.map(([label], index) => {
     const item = el('li');
@@ -205,7 +294,12 @@ function traceNavigator(call, step, fallback) {
 }
 
 function renderInvocation(body, call, step, task, fallback, message) {
-  const content = [metadata(call, step, task)];
+  const content = [];
+  if (call.module === 'Writer') {
+    call = {...call, web_searches: (call.web_searches || []).filter(Boolean)};
+    content.push(draftSummary(call, fallback));
+  }
+  content.push(metadata(call, step, task));
   if (message) content.push(el('p', message, 'hint trace-note'));
   if (call.truncated) content.push(el('p', '部分字段超过记录上限，仅显示保留的内容。', 'hint trace-note'));
   if (!fallback && !call.turns?.length) content.push(el('p', '调用轮次未记录。', 'hint trace-note'));
@@ -280,9 +374,12 @@ function renderCalls() {
       const call = step.call
         ? {...step.call, id: step.id ?? step.call.id, time: step.call.time ?? step.time}
         : step;
+      const module = el('span', call.module || missing);
+      const decision = draftDecision(call);
+      if (decision) module.append(el('strong', decision, call.ready_to_publish ? 'draft-ready' : 'draft-blocked'));
       return {
         title: step.task,
-        values: [call.module || missing, step.action || missing, call.provider || missing,
+        values: [module, step.action || missing, call.provider || missing,
           call.model || missing, totalTokens(call), call.time ? date(call.time) : missing],
         open: () => showCall({...step, call}, step.workflow, step.task)
       };

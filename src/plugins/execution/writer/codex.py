@@ -39,6 +39,7 @@ class Writer:
         return await compose(request, self._generate, self.illustrator)
 
     async def _generate(self, request: WritingRequest, review: str) -> Draft:
+        """Use the same evidence permissions for the initial draft and any revision."""
         settings = self.settings
         model, effort = settings.writer_model, settings.writer_effort
         if request.format == "paper":
@@ -47,15 +48,17 @@ class Writer:
         elif request.format == "feed":
             model = settings.feed_writer_model or model
             effort = settings.feed_writer_effort or effort
-        instructions = manuscript_instructions(request.format, illustrations=can_illustrate(request))
+        web_search = settings.writer_web_search and request.web_search_allowed
+        instructions = manuscript_instructions(request.format, illustrations=can_illustrate(request),
+                                                web_search=web_search)
         started = monotonic()
         self.logger.info("kind=agent provider=codex Writing %s: title=%r model=%s.",
                          request.format, request.title, model)
         try:
             result, process = await run_web_research(
-                instructions + "\n\n" + request.model_dump_json() + review, Draft,
+                instructions + "\n\n" + request.model_dump_json(exclude={"allow_web_search"}) + review, Draft,
                 executable=settings.executable, model=model, effort=effort,
-                timeout_seconds=settings.writer_timeout_seconds, enable_web_search=False,
+                timeout_seconds=settings.writer_timeout_seconds, enable_web_search=web_search,
             )
             if result.evidence_level == "full_text" and not request.full_text_verified:
                 raise ValueError("Writer claimed full-text evidence outside the supplied reading scope")

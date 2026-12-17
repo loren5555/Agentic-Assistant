@@ -16,6 +16,7 @@ codex:
   writer_model: gpt-6.1-sol
   writer_effort: medium
   writer_timeout_seconds: 300
+  writer_web_search: true
   planner_model: gpt-6.2-astra
   planner_effort: high
   planner_timeout_seconds: 300
@@ -28,14 +29,15 @@ files and CLI event telemetry. It stops the subprocess on cancellation or timeou
 | Capability | Input | Output and next owner | Tools |
 | --- | --- | --- | --- |
 | Investigator | Question and current supporting material | Sourced investigation report to the calling workflow | Public web research |
-| Writer | Commission, supplied evidence, human instruction and existing manuscript | Manuscript to the existing review/Publisher flow | Supplied-material generation |
+| Writer | Commission, supplied evidence, human instruction and existing manuscript | Manuscript to the existing review/Publisher flow | Public source checks within the writing scope |
 | Planner | Approved planning task and source material | Execution plan or blocking questions to Workbench | Public web research for prerequisites |
 
-Writer preserves the supplied evidence scope. It returns missing-material information
-when the commission cannot be completed; upstream investigation supplies additional
-evidence. `paper_writer_model`, `paper_writer_effort`, `feed_writer_model` and
-`feed_writer_effort` optionally override the general writing settings. Writing
-still uses one invocation, rather than an iterative file-editing workspace.
+Writer uses the [same source-checking policy](../README.md#writer-source-checks)
+as the local provider. The Codex CLI receives live web search only for eligible
+commissions. Set `codex.writer_web_search: false` to disable it for all Codex
+writing. Writer reports any missing evidence that prevents delivery.
+`paper_writer_model`, `paper_writer_effort`, `feed_writer_model` and
+`feed_writer_effort` optionally override the general writing settings.
 
 Planner describes operations for later approval. Local repository inspection and
 experimental execution belong to a separately authorized worker.

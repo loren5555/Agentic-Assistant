@@ -1,4 +1,4 @@
-import {callStatus, showCall} from './agents.js';
+import {callStatus, draftDecision, showCall} from './agents.js';
 import {lines} from './records.js';
 import {
   $,
@@ -196,7 +196,9 @@ function renderStep(step, subject) {
     const list = el('ul', undefined, 'step-call-list');
     for (const call of calls) {
       const status = callStatus(call.status);
-      const name = [call.module || step.module, status, call.model, call.time && date(call.time)].filter(Boolean).join(' · ');
+      const invocation = status && call.module === 'Writer' ? `调用${status}` : status;
+      const name = [call.module || step.module, draftDecision(call), invocation, call.model, call.time && date(call.time)]
+        .filter(Boolean).join(' · ');
       const item = el('li');
       const open = button(name ? `查看调用 · ${name}` : '查看 Agent 调用',
         () => showCall({...step, call}, step.workflow, step.subject || subject), 'link-button');
