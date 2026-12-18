@@ -6,24 +6,34 @@ Codex owns generation and invocation telemetry; the workflow owns publication.
 """
 
 from collections.abc import Mapping
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import monotonic
 import asyncio
 
+from pydantic import ConfigDict
+
 from assistant.components.execution.writer.models import Draft, Manuscript, WritingRequest
-from plugins.execution.writer.composition import compose, can_illustrate
+from plugins.execution.writer.composition import assemble, can_illustrate
 from plugins.execution.writer.guidance import manuscript_instructions
 from logger import get_logger, trace_call
 from plugins._shared.codex.config import CodexSettings
 from plugins._shared.codex.web import run_web_research
+from plugins._shared.mcp import codex_tools
+
+
+class _Draft(Draft):
+    """Reject attempts to submit HTML attachments outside the verified tool path."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class Writer:
     """Write one evidence-scoped manuscript in an isolated Codex invocation."""
 
-    def __init__(self, options: Mapping[str, object], *, illustrator=None) -> None:
+    def __init__(self, options: Mapping[str, object]) -> None:
         """Read independent writing models, effort and deadline from Codex options."""
         self.settings = CodexSettings.model_validate(options)
-        self.illustrator = illustrator
         self.logger = get_logger("plugins.execution.writer.codex")
 
     @trace_call("component", "writer.write")
@@ -36,10 +46,6 @@ class Writer:
         Returns:
             Publication-ready content or an explanation of missing material.
         """
-        return await compose(request, self._generate, self.illustrator)
-
-    async def _generate(self, request: WritingRequest, review: str) -> Draft:
-        """Use the same evidence permissions for the initial draft and any revision."""
         settings = self.settings
         model, effort = settings.writer_model, settings.writer_effort
         if request.format == "paper":
@@ -49,24 +55,47 @@ class Writer:
             model = settings.feed_writer_model or model
             effort = settings.feed_writer_effort or effort
         web_search = settings.writer_web_search and request.web_search_allowed
-        instructions = manuscript_instructions(request.format, illustrations=can_illustrate(request),
-                                                web_search=web_search)
+        tools = tuple(name for name in settings.tools.writer if can_illustrate(request)
+                      and (name != "read_figures" or web_search))
+        instructions = manuscript_instructions(request.format, tools=tools, web_search=web_search)
+        timeout = settings.writer_timeout_seconds
+        options = {}
+        if "illustrate" in tools:
+            # Reserve one generation plus offline Firefox verification and startup.
+            # Extra figures and revisions share the same overall deadline.
+            options["tool_timeout_sec"] = settings.illustrator_timeout_seconds + 45
+            timeout += options["tool_timeout_sec"]
+            options["illustrator"] = settings.model_dump(include={
+                "executable", "illustrator_model", "illustrator_effort", "illustrator_timeout_seconds",
+            })
         started = monotonic()
-        self.logger.info("kind=agent provider=codex Writing %s: title=%r model=%s.",
-                         request.format, request.title, model)
+        self.logger.info("kind=agent provider=codex Writing %s: title=%r model=%s tools=%s timeout=%.1fs.",
+                         request.format, request.title, model, tools, timeout)
         try:
-            result, process = await run_web_research(
-                instructions + "\n\n" + request.model_dump_json(exclude={"allow_web_search"}) + review, Draft,
-                executable=settings.executable, model=model, effort=effort,
-                timeout_seconds=settings.writer_timeout_seconds, enable_web_search=web_search,
-            )
-            if result.evidence_level == "full_text" and not request.full_text_verified:
-                raise ValueError("Writer claimed full-text evidence outside the supplied reading scope")
+            with TemporaryDirectory(prefix="assistant-writer-") as directory:
+                options["directory"] = directory
+                result: Manuscript
+
+                def validate(draft: _Draft) -> None:
+                    """Reject bad references before recording success, keeping HTML out of telemetry."""
+                    nonlocal result
+                    if draft.evidence_level == "full_text" and not request.full_text_verified:
+                        raise ValueError("Writer claimed full-text evidence outside the supplied reading scope")
+                    result = assemble(draft, request, Path(directory))
+
+                _, process = await run_web_research(
+                    instructions + "\n\n" + request.model_dump_json(exclude={"allow_web_search"}), _Draft,
+                    executable=settings.executable, model=model, effort=effort,
+                    timeout_seconds=timeout, enable_web_search=web_search, validate_result=validate,
+                    **codex_tools(list(tools), options),
+                )
         except asyncio.CancelledError:
             self.logger.warning("Writing cancelled: title=%r elapsed=%.2fs.", request.title, monotonic() - started)
             raise
-        except Exception:
-            self.logger.exception("Writing failed: title=%r elapsed=%.2fs.", request.title, monotonic() - started)
+        except Exception as error:
+            self.logger.exception("Writing failed: title=%r elapsed=%.2fs reason=%s.",
+                                  request.title, monotonic() - started,
+                                  error if isinstance(error, ValueError) else type(error).__name__)
             raise
         self.logger.info("Writer draft returned: title=%r characters=%d elapsed=%.2fs.",
                          request.title, len(result.content), monotonic() - started,

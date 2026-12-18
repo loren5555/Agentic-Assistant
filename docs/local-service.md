@@ -76,6 +76,19 @@ business workflows still apply their own source-version and daily-edition dedupl
 
 ## Configuration and shutdown
 
+The shared settings in `src/assistant/config.defaults.yaml` contain models,
+provider choices and the recurring plan. Keep workspace IDs, credentials and
+personal overrides in `src/assistant/config.yaml`. Each nested setting inherits
+its shared value until overridden. To restore inheritance, delete the override.
+
+With a Notion token in the standard private file, the service inherits the
+shared schedule table. A custom `--config PATH` replaces the standard private
+file for that command. Separate debug configurations and installations without
+a token start with manual jobs unless their own file specifies schedules.
+The first online schedule edit saves the full edited plan in the private file.
+Further changes to shared schedules apply after removing the local
+`runtime.schedules` key. An empty table explicitly disables recurring jobs.
+
 ```yaml
 runtime:
   directory: data/assistant

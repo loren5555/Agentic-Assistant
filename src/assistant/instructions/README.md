@@ -23,7 +23,7 @@ is used when local and Codex providers implement the same responsibility.
 | Suggest research directions | [propose-direction](propose-direction.md) | DirectionProposer |
 | Arrange durable contributions | [curate-results](curate-results.md) | Curator |
 | Write a manuscript | [write-manuscript](write-manuscript.md) | Writer, local / Codex |
-| Plan and review interactive figures | [write-illustrations](write-illustrations.md), [review-illustrations](review-illustrations.md) | Writer, local / Codex |
+| Select source figures and review interactive demonstrations | [write-illustrations](write-illustrations.md), [review-illustrations](review-illustrations.md) | Writer, Codex MCP or local composition |
 | Incorporate feedback | [reconcile-feedback](reconcile-feedback.md) | Reconciler |
 | Continue after source changes | [resolve-change](resolve-change.md) | Resolver |
 | Learn lasting preferences | [revise-role-memory](revise-role-memory.md) | MemoryReviewer |

@@ -11,8 +11,10 @@ dependencies = [
     "croniter>=6.0.0,<7",
     "dbos>=3.2.0",
     "httpx[socks]>=0.28.1",
+    "markdown-it-py>=4,<5",
     "mcp>=2.2.0,<3",
     "notion-client>=3.1.0",
+    "pillow>=12,<14",
     "pydantic-ai>=2.81.0,<2.82",
     "pyjwt[crypto]>=2.15.0",
     "pydantic-ai-harness>=0.36.0",
@@ -32,4 +34,4 @@ build-backend = "uv_build"
 [tool.uv.build-backend]
 module-name = ["assistant", "plugins", "logger"]
 source-include = ["AGENTS.md", ".ignore", "CHANGELOG.md", "information-flow.drawio", "docs/**", "deploy/**"]
-source-exclude = ["/src/assistant/config.yaml"]
+source-exclude = ["/src/assistant/config.yaml", "/src/assistant/.config-*"]

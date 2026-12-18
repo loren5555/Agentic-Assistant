@@ -291,6 +291,11 @@ class Services:
         """Author all durable output using the configured writing model."""
         name = self.config.providers.writer or self.config.providers.briefs
         artist = self.config.providers.illustrator
+        if name == "codex":
+            options = self._agent_options(name)
+            if artist != "codex" and "illustrate" in options["tools"].get("writer", ["illustrate"]):
+                raise ValueError("Codex Writer requires the Codex Illustrator for illustrate")
+            return get_plugin("execution.writer", name).Writer(options)
         illustrator = get_plugin("execution.illustrator", artist).Illustrator(self.config.provider_options.get(artist, {}))
         return get_plugin("execution.writer", name).Writer(self.config.provider_options[name], illustrator=illustrator)
 

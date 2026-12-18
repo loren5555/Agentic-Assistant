@@ -17,6 +17,7 @@ __pycache__/
 .pyright/
 *.egg-info/
 /src/assistant/config.yaml
+/src/assistant/.config-*
 .env
 .env.*
 !.env.example

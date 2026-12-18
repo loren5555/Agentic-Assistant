@@ -1048,7 +1048,7 @@
         <mxCell id="title" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=26;fontStyle=1;fontColor=#334155;fillColor=none;strokeColor=none;" value="04 Authoring">
           <mxGeometry as="geometry" x="40" y="18" width="500" height="36" />
         </mxCell>
-        <mxCell id="desc" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=15;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="Services injects the illustrator into either writer. The Notion publisher owns three destination adapters and returns a receipt for an accepted artifact.">
+        <mxCell id="desc" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=15;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="Codex Writer selects original figures and commissions Illustrator through MCP. Publisher receives the finished manuscript with its verified illustrations.">
           <mxGeometry as="geometry" x="40" y="61" width="1440" height="24" />
         </mxCell>
         <mxCell id="key" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=14;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="Selected members    /    … omits parameters    /    ? optional    /    [*] many">
@@ -1192,7 +1192,7 @@
         <mxCell id="11sep0" parent="11" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
           <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
         </mxCell>
-        <mxCell id="11body0" parent="11" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="illustrator : IllustratorProtocol?">
+        <mxCell id="11body0" parent="11" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="MCP tools&#10;read_figures(…) · illustrate(…)">
           <mxGeometry as="geometry" x="12" y="53" width="291" height="61" />
         </mxCell>
         <mxCell id="11sep1" parent="11" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
@@ -1243,7 +1243,7 @@
         <mxCell id="02sep1" parent="02" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
           <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
         </mxCell>
-        <mxCell id="02body1" parent="02" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="illustrate(…) : Illustration">
+        <mxCell id="02body1" parent="02" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="commission(…) : Illustration&#10;illustrate(…) : Illustration">
           <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
         </mxCell>
         <mxCell id="12" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">

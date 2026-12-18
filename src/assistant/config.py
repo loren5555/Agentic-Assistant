@@ -1,11 +1,14 @@
 """Read service providers and their settings from application configuration."""
 
-from importlib.resources import files
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 from yaml import safe_load
+
+
+DEFAULTS_FILE = Path(__file__).with_name("config.defaults.yaml")
+PRIVATE_FILE = Path(__file__).with_name("config.yaml")
 
 
 class ProviderSettings(BaseModel):
@@ -206,19 +209,80 @@ class AssistantConfig(BaseModel):
         return self
 
 
+def parse_config(content: bytes | str) -> dict:
+    """Read a configuration mapping, accepting empty or comment-only files."""
+    document = safe_load(content)
+    if document is None:
+        return {}
+    if not isinstance(document, dict):
+        raise ValueError("Configuration must be a YAML mapping")
+    return document
+
+
+def _merge(defaults: dict, overrides: dict) -> dict:
+    """Overlay mappings recursively, replacing lists and scalar values in full."""
+    merged = defaults.copy()
+    for key, value in overrides.items():
+        if isinstance(value, dict) and isinstance(defaults.get(key), dict):
+            value = _merge(defaults[key], value)
+        merged[key] = value
+    return merged
+
+
+def schedule_plan(path: Path, overrides: dict, defaults: dict) -> dict:
+    """Use the complete private selection or the standard installation's plan."""
+    runtime = overrides.get("runtime", {})
+    if not isinstance(runtime, dict):
+        raise ValueError("runtime must be a mapping")
+    if "schedules" in runtime:
+        plan = runtime["schedules"]
+        if not isinstance(plan, dict):
+            raise ValueError("runtime.schedules must be a mapping")
+        return plan
+    notion = overrides.get("notion")
+    token = notion.get("token") if isinstance(notion, dict) else None
+    if path == PRIVATE_FILE.resolve() and isinstance(token, str) and token.strip():
+        return defaults["runtime"].get("schedules", {})
+    return {}
+
+
+def merged_config(path: Path, overrides: dict) -> dict:
+    """Apply shared options and the schedule policy to one private snapshot."""
+    defaults = parse_config(DEFAULTS_FILE.read_bytes())
+    # A schedule table is a complete selection. Inheriting extra entries would
+    # start unrequested jobs, including when an operator explicitly chooses {}.
+    plan = schedule_plan(path, overrides, defaults)
+    defaults["runtime"].pop("schedules", None)
+
+    # The legacy calculator selection remains authoritative without tools.worker.
+    local = overrides.get("local")
+    if isinstance(local, dict) and local.get("worker_toolsets") is not None:
+        defaults["tools"].pop("worker", None)
+    document = _merge(defaults, overrides)
+    document["runtime"]["schedules"] = plan
+    return document
+
+
 def load_settings(path: str | Path | None = None) -> AssistantConfig:
-    """Read config.yaml from the assistant package and parse application settings.
+    """Load packaged defaults with exactly one private override file.
 
     Args:
-        path: Optional YAML path for an isolated debug configuration.
+        path: An explicit override must exist. Omit to use optional config.yaml.
 
     Returns:
         Provider selections and options, without initializing any services.
     """
 
-    config_file = Path(path) if path is not None else files("assistant") / "config.yaml"
-    with config_file.open("r", encoding="utf-8") as stream:
-        document = safe_load(stream)
+    config_file = (Path(path) if path is not None else PRIVATE_FILE).resolve()
+    if config_file == DEFAULTS_FILE.resolve():
+        raise ValueError("The shared defaults cannot be used as a private override")
+    try:
+        raw = config_file.read_bytes()
+    except FileNotFoundError:
+        if path is not None:
+            raise
+        raw = b""
+    document = merged_config(config_file, parse_config(raw))
 
     # Keep the existing YAML layout: providers selects packages, and the other
     # top-level sections belong to those packages rather than to the Assistant.
@@ -229,5 +293,5 @@ def load_settings(path: str | Path | None = None) -> AssistantConfig:
         provider_options=document,
         runtime=runtime,
     )
-    assistant_config._source = Path(str(config_file)).resolve()
+    assistant_config._source = config_file
     return assistant_config

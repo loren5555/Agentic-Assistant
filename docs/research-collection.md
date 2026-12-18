@@ -8,6 +8,12 @@ each article for the Research Feed and can check specific claims against public
 primary sources while drafting. These checks leave the selection decision and
 recorded reading depth intact. Explicit Workbench follow-up remains a separate task.
 
+The evidence reader identifies relevant results and where they appear in the
+paper. Writer chooses which figures help explain the result. It can inspect
+original arXiv figures through `read_figures` and commission an interactive
+demonstration through `illustrate`. A demonstration illustrates a mechanism.
+The original paper supplies the experimental evidence.
+
 | Column | Reader's question | Where Collector looks |
 | --- | --- | --- |
 | Understanding Daily | What useful principle, theory or technique can I learn today? | Codex searches tutorials, original explanations, practical accounts and foundational papers. |
@@ -42,12 +48,12 @@ uv run python -m assistant status WORKFLOW_ID --result
 Normal `recommend-papers` chooses deep on the configured deep_weekday (Monday=0,
 Sunday=6), otherwise light. Explicit deep/light commands select the mode directly.
 
-The local configuration and example define two Shanghai-time schedules:
+The shared Shanghai-time schedule includes these two entries:
 
 ```yaml
 runtime:
   schedules:
-    recommend-papers-deep: "0 0 7 * * 0"
+    recommend-papers-deep: "0 30 6 * * 0"
     recommend-papers-light: "0 0 7 * * 1-6"
 ```
 

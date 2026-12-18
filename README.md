@@ -94,13 +94,32 @@ Trivial calculations can finish without producing knowledge.
 
 ```bash
 uv sync
-cp src/assistant/config.example.yaml src/assistant/config.yaml
 ```
 
-Fill the Git-ignored local YAML with source/data-source IDs, model configuration
-and a Notion integration token with access to the relevant databases.
+The application reads [config.defaults.yaml](src/assistant/config.defaults.yaml)
+first. Keep shared models, tool selections, limits and recurring plans there.
+Create the Git-ignored `src/assistant/config.yaml` for your Notion token,
+workspace IDs, optional AMiner key and any personal overrides. Use the field names
+under `notion` in the defaults for the databases you use. For example, a partial
+override can contain just these settings.
 
-For the example's `local` models (`openai-chatgpt:` or the older `openai-codex:`
+```yaml
+notion:
+  token: "YOUR_NOTION_TOKEN"
+  assistant_page_id: "YOUR_ASSISTANT_PAGE_ID"
+  inbox_data_source_id: "YOUR_INBOX_DATA_SOURCE_ID"
+aminer:
+  api_key: "YOUR_AMINER_KEY"
+```
+
+Only fields you specify override the shared defaults. Nested settings merge by
+key, and a list replaces the entire inherited list. To disable the Writer's MCP
+tools, set `tools: {writer: []}`. To run jobs manually, set
+`runtime: {schedules: {}}`. A local schedule table replaces the whole plan.
+Review the [service configuration](docs/local-service.md#configuration-and-shutdown)
+before starting the scheduler. Keep private settings out of the shared file.
+
+For `local` models (`openai-chatgpt:` or the older `openai-codex:`
 prefix), sign in with ChatGPT for this personal app as the OS user who runs
 `serve`. You can do this before configuring YAML or while the service is running.
 
@@ -119,20 +138,18 @@ implement them. `local` reasoning uses PydanticAI. Codex router/investigator plu
 remain optional alternatives. Acquisition uses a weekly Codex Collector and a daily local Collector for arXiv and optional AMiner Daily Paper (rec5).
 OpenReview is excluded from collection and reading. Cached candidates are read through an
 independent DOI or source link when available; OpenReview-only entries are skipped.
-Writer calls have a 300-second default budget. Set `local.writer_timeout_seconds`,
-`local.paper_writer_timeout_seconds` or `local.feed_writer_timeout_seconds` to adjust it.
-The example uses the local Writer with `openai-codex:gpt-6.3-astra` and medium effort
-for Feed and Knowledge, high for Papers. For interactive articles sign in to the
+The default Writer uses Codex CLI with `gpt-6.3-astra`, medium effort for Feed
+and Knowledge and high effort for Papers. Set `providers: {writer: local}` in
+your private file to use the PydanticAI implementation. For interactive articles sign in to the
 Codex CLI and install the verification browser as the service user with
 `uv run playwright install firefox`. Restart the service after changing configuration.
 
-Writer can commission up to two interactive figures for Feed, Papers and Knowledge
-when exploring a mechanism benefits from changing inputs. Plain articles take one
-Writer call. Each requested figure uses Codex Illustrator (`codex.illustrator_model`,
-`illustrator_effort`, `illustrator_timeout_seconds`, default 300 seconds). Writer
-then checks the prose against browser observations. If rendering or verification
-fails, Writer prepares a complete text-only revision. Unresolved markers block delivery.
-The offline demo remains available.
+When drafting a full Feed, Papers or Knowledge article, Codex Writer can inspect
+original arXiv figures and commission up to two interactive figures through MCP.
+Illustrator builds each interactive figure and checks it in Firefox. Writer uses
+the observations to explain, revise or omit the figure. Only verified figures
+referenced in the final article go to Publisher. Unresolved references block
+delivery. See [writing settings](docs/codex-execution-providers.md).
 
 Prepare the assistant-owned schema explicitly:
 
@@ -146,9 +163,9 @@ DBOS or recover tasks; it holds the runtime lock only while initializing schema.
 
 ### Choose MCP tools by role
 
-Edit the top-level `tools` section of `src/assistant/config.yaml` and restart
-`serve` for changes to take effect. Local PydanticAI and Codex use the same
-role lists and launch a private stdio server only when tools are available.
+Override individual lists in the top-level `tools` section of
+`src/assistant/config.yaml` and restart `serve` for changes to take effect.
+Each eligible invocation launches a private stdio server for its allowed tools.
 
 ```yaml
 tools:
@@ -156,12 +173,14 @@ tools:
   collector: [search_arxiv, recommend_aminer]
   brainstorm: [search_arxiv, recommend_aminer]
   investigator: [search_arxiv, recommend_aminer]
+  writer: [read_figures, illustrate]
 ```
 
 These defaults show the allowed names for each role. Use `[]` to disable MCP
 for a role, or keep just `[search_arxiv]` to restrict scholarly searches to
-arXiv through MCP. The worker can only calculate. The other three roles can
-search public metadata. `recommend_aminer` requires an AMiner key and returns
+arXiv through MCP. Worker can calculate. Collector, Brainstorm and Investigator
+can search public metadata. The Writer list applies to the Codex provider.
+`recommend_aminer` requires an AMiner key and returns
 rec5 suggestions. Commissioning a hosted AMiner report still requires the
 separate approved Workbench action.
 
@@ -291,10 +310,8 @@ the earlier decision (`reused` in the result). New Idea revisions, changes to a
 Project's goal or title, and changed evidence can prompt a fresh decision.
 An appended note alone does not start another review of that Project.
 
-Enable **回顾研究项目** in the maintenance panel to schedule a regular review.
-The example configuration has a disabled Saturday 11:00 Asia/Shanghai schedule.
-For file-based configuration set `runtime.schedules.review-projects.enabled` to
-`true`, then sync schedules or restart the service.
+The shared plan schedules **回顾研究项目** for Saturday 11:00 Asia/Shanghai.
+Use the maintenance panel to change or pause the review for this installation.
 
 BrainStorm, Proposer and approved question investigations read short excerpts
 from up to two related active projects through `ResearchContextProtocol`.
@@ -573,7 +590,7 @@ uv run python -m assistant run recommend-papers-light --detach
 uv run python -m assistant status WORKFLOW_ID --result
 ```
 
-Sunday 07:00 deep and Monday-Saturday 07:00 light schedules gather candidates for one
+Sunday 06:30 deep and Monday-Saturday 07:00 light schedules gather candidates for one
 shared daily edition. Successful initial collections are reused within their ISO week
 or day. In execution history, open **收集研究候选** and the edition report to inspect
 what each column searched for, its candidates, follow-up searches and actual publications.
@@ -662,6 +679,10 @@ Agent-call history links recorded provider traces to their originating business 
 [console guide](docs/maintenance-console.md). See [local service](docs/local-service.md)
 for remote access and maintenance scope.
 
+This is an example of a custom local plan. Setting `runtime.schedules` selects
+exactly the listed jobs. Omit it to inherit the complete shared plan on a
+configured installation.
+
 ```yaml
 runtime:
   directory: data/assistant
@@ -731,6 +752,8 @@ still own ordering, approvals and DBOS checkpoints.
 
 ```text
 src/assistant/
+  config.defaults.yaml         shared settings and recurring plan
+  config.yaml                  private workspace credentials, IDs and overrides
   commands/                    serve/setup owners; run/status/resume HTTP clients
   workflows/tasks/             named business jobs matching run JOB
   workflows/steps/             shared intake and proposal checkpoints
@@ -774,7 +797,7 @@ src/plugins/
   coordination/                matching role, then provider (local, codex, ...)
   execution/                   matching capability, then provider
     direction_proposer/        TaskWorker specialization using its shared contract
-    tools/                     registered atomic tool implementations
+    tools/                     arithmetic, original figure lookup and Illustrator delegation
   recommendations/             collector, public source tools, evidence_reader and recommender providers
     _shared/                   editorial policy shared within the newspaper
   data/                        sources, workbench, pool, Feed and publication providers

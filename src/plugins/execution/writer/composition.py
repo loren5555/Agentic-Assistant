@@ -2,7 +2,10 @@
 
 from collections.abc import Awaitable, Callable
 import json
+from pathlib import Path
 import re
+
+from markdown_it import MarkdownIt
 
 from assistant.components.execution.writer.models import Draft, Manuscript, WritingRequest
 from assistant.runtime.agent_context import load_instructions
@@ -11,6 +14,7 @@ from logger import get_logger
 
 logger = get_logger("plugins.execution.writer.composition")
 _MARKER = re.compile(r"^\{\{illustration:([A-Za-z][A-Za-z0-9_-]{0,63})\}\}$", re.MULTILINE)
+_FIGURE_PREFIX = re.compile(r"\{\{\s*(?:illustration|source_figure)", re.I)
 
 
 def can_illustrate(request: WritingRequest) -> bool:
@@ -27,6 +31,39 @@ def _check_slots(draft: Draft) -> set[str]:
             or "{{illustration" in draft.summary):
         raise ValueError("Illustrations need unique requests and matching standalone body markers")
     return ids
+
+
+def assemble(draft: Draft, request: WritingRequest, directory: Path) -> Manuscript:
+    """Attach exactly the figures selected in the Codex Writer's final body."""
+    from plugins.execution.tools.figures import resolve_figures
+    from plugins.execution.tools.illustrate import VerifiedFigure
+
+    if draft.illustration_requests:
+        raise ValueError("Codex illustration requests must come from the tool")
+    if any(_FIGURE_PREFIX.search(field) for field in (draft.summary, draft.missing_material)):
+        raise ValueError("Figure markers belong only in the manuscript body")
+    ids = _MARKER.findall(draft.content)
+    if len(ids) > 2 or len(set(ids)) != len(ids):
+        raise ValueError("Use at most two unique interactive figure markers")
+    if not can_illustrate(request) and _FIGURE_PREFIX.search(draft.content):
+        raise ValueError("Only complete articles can commission figures")
+    content = resolve_figures(draft.content, directory, existing_manuscript=request.existing_manuscript)
+    if _FIGURE_PREFIX.search(_MARKER.sub("", content)):
+        raise ValueError("Use each verified figure marker alone on its own line")
+    if ids:
+        visible = [match[1] for block in MarkdownIt().parse(content) if block.level == 1
+                   for token in block.children or [] if token.type == "text"
+                   for match in _MARKER.finditer(token.content)]
+        if visible != ids:
+            raise ValueError("Illustration markers must be outside code, lists and raw HTML")
+    selected = [VerifiedFigure.load(directory, key) for key in ids]
+    result = Manuscript(
+        **draft.model_dump(exclude={"content", "illustration_requests"}),
+        content=content, illustration_requests=[item.request for item in selected],
+        illustrations=[item.figure for item in selected],
+    )
+    _check_slots(result)
+    return result
 
 
 async def compose(request: WritingRequest, generate: Callable[[WritingRequest, str], Awaitable[Draft]],

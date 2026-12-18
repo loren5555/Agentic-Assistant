@@ -228,7 +228,8 @@ Use COMMAND --help or run JOB --help for detailed behaviour and examples.""",
     )
     parser.add_argument(
         "--config", type=Path, metavar="FILE",
-        help="YAML configuration file (default: config.yaml in the assistant package); place before COMMAND.",
+        help="Overlay FILE on config.defaults.yaml instead of the optional package config.yaml. "
+             "Other paths use manual mode unless runtime.schedules is set. Place before COMMAND.",
     )
     parser.add_argument(
         "-v", "--verbose", action="store_true",
@@ -329,7 +330,9 @@ Use serve for recurring schedules, or resume WORKFLOW_ID to recover a failed run
 
   Use six cron fields: second minute hour day-of-month month day-of-week.
   Timezone: Asia/Shanghai. The example proposes tasks at 07:00 and processes reviews every
-  15 minutes. With schedules: {} (default), the service still accepts manual jobs.
+  15 minutes. With a Notion token in the standard config.yaml, the service inherits
+  the shared schedule plan. Other paths start in manual mode. A private schedules
+  table replaces the entire plan. Use schedules: {} for manual jobs only.
   Available jobs: review-projects, propose-tasks, process-workbench, organize-papers,
   organize-articles, process-signals, reconcile-feedback, recommend-papers,
   recommend-papers-deep, recommend-papers-light, brainstorm-material, brainstorm-idea.

@@ -14,6 +14,8 @@ sequenceDiagram
     participant Pool as Discovery Pool
     participant Editor as Recommender
     participant Writer
+    participant Figures as Figure Reader
+    participant Illustrator
     participant Feed as Research Feed
     participant Focus as Focused Papers Workflow
     participant Ideas as Notion Ideas
@@ -84,6 +86,14 @@ sequenceDiagram
             Collector-->>Editor: New candidates and source results
         end
         Editor->>Writer: Supply verified materials and column purpose
+        opt A source figure helps the reader compare results
+            Writer->>Figures: Inspect the original paper
+            Figures-->>Writer: Verified images, captions and source references
+        end
+        opt Exploring a mechanism helps the reader
+            Writer->>Illustrator: Commission or revise an interactive figure
+            Illustrator-->>Writer: Figure reference and browser observations
+        end
         Writer-->>Editor: Publication drafts
         Editor->>Feed: Publish qualified articles, prioritizing one per column
         Feed-->>State: Record confirmed publication and age-at-recommendation

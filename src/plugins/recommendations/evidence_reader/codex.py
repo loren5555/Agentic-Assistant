@@ -14,10 +14,12 @@ import json
 import re
 from time import monotonic
 
+from pydantic.json_schema import SkipJsonSchema
+
 from assistant.components.recommendations.discovery.models import PaperCandidate
 from assistant.components.recommendations.discovery.source_policy import is_openreview, is_public_web_url, primary_candidate
 from assistant.components.recommendations.evidence_reader.models import (
-    PaperEvidence, is_primary_evidence_url, same_source_record,
+    PaperEvidence, PaperFigure, is_primary_evidence_url, same_source_record,
 )
 from assistant.runtime.agent_context import task_guidance
 from logger import get_logger, trace_call
@@ -52,13 +54,7 @@ verbatim source excerpts only. Use at most 25 quoted words across text and date_
 Keep the original language and source_url. Put the concise synopsis in summary.
 Write a short reading brief explaining the problem, the central mechanism and one
 concrete finding or comparison when the evidence supports it. Include the conditions
-that make the result meaningful. For a paper, look for its overview or central result
-figure on the original publication, HTML preprint or author's project page. Supply
-one figure only when you observe its direct public HTTPS image URL and its identifying
-caption on that page. Use the page as source_url and paraphrase what to look at in
-one Simplified Chinese sentence, including the figure number when available. Use null for
-unavailable images, PDF-only figures without a direct image URL, and non-paper items.
-Never guess an asset path or substitute a logo, decorative cover or generated image. Identify missing experimental details and sections in
+that make the result meaningful. Identify missing experimental details and sections in
 limitations. Set evidence_depth=abstract for abstract-only reading. Set it to substantive
 if original method, derivation, empirical results, a worked tutorial or release sections
 were actually read and provide enough detail to explain the relevant finding. State the
@@ -78,9 +74,15 @@ READING_INSTRUCTIONS += "\n" + QUALITY_POLICY + """
 Verify the candidate's quality context against the pages actually opened. Put updated
 publication status, ranking provenance, relevant author record, substantive novelty
 and unresolved checks in quality. Default to Simplified Chinese for summary,
-reading_scope, failure, limitations, figure captions and quality commentary. Preserve
+reading_scope, failure, limitations and quality commentary. Preserve
 technical terms, original-language verbatim excerpts and exact bibliographic names.
 """
+
+
+class _Reading(PaperEvidence):
+    """Keep historical PaperEvidence intact while omitting assets from new Codex requests."""
+
+    figure: SkipJsonSchema[PaperFigure | None] = None
 
 
 def _unavailable(evidence: PaperEvidence, reason: str) -> None:
@@ -191,7 +193,7 @@ class EvidenceReader:
             extra={"details": {"url": candidate.url}},
         )
         try:
-            evidence, process = await run_web_research(
+            reading, process = await run_web_research(
                 READING_INSTRUCTIONS + (
                     "\nPrepare detailed writing notes in summary for a standalone article. Read the "
                     "necessary original sections. Explain prerequisites, mechanism step by step, "
@@ -200,9 +202,10 @@ class EvidenceReader:
                     "when available. Identify the precise questions that accessible evidence can "
                     "fully answer. Supply substantial paraphrased notes rather than a short synopsis."
                     if for_writing else "") + "\n\n" + json.dumps(bibliographic_lead, ensure_ascii=False),
-                PaperEvidence, executable=settings.executable, model=model, effort=effort,
+                _Reading, executable=settings.executable, model=model, effort=effort,
                 timeout_seconds=settings.evidence_timeout_seconds,
             )
+            evidence = PaperEvidence.model_validate(reading.model_dump(exclude={"figure"}, exclude_unset=True))
             evidence.process = process
             _verify_reading(candidate, evidence)
         except asyncio.CancelledError:

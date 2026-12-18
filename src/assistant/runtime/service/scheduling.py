@@ -17,11 +17,12 @@ from dbos import DBOS
 from pydantic import BaseModel, ConfigDict
 from starlette.exceptions import HTTPException
 from starlette.routing import Route
-from yaml import compose, safe_dump, safe_load
+from yaml import compose, safe_dump
 from yaml.nodes import MappingNode
 from zoneinfo import ZoneInfo
 
-from assistant.config import ScheduleSettings, schedule_settings
+from assistant import config
+from assistant.config import ScheduleSettings, parse_config, schedule_plan, schedule_settings
 from assistant.runtime import schedules
 from assistant.runtime.service.metadata import JOB_LABELS
 from assistant.runtime.service.submissions import TRIGGER_QUEUE
@@ -54,27 +55,54 @@ def next_times(spec: ScheduleSettings) -> list[str]:
     return [iterator.get_next(datetime).isoformat() for _ in range(5)]
 
 
-def replace_schedules(content, desired):
-    """Replace the schedule block while retaining all surrounding YAML text."""
+def replace_schedules(content: str, desired: dict) -> str:
+    """Edit the private schedule block, preserving adjacent settings and comments."""
     root = compose(content)
+    block = {"runtime": {"schedules": desired}}
+    if root is None:
+        return content + ("\n" if content else "") + safe_dump(block, sort_keys=False)
+    if root.flow_style:
+        document = parse_config(content)
+        document.setdefault("runtime", {})["schedules"] = desired
+        replacement = safe_dump(
+            document, allow_unicode=True, sort_keys=False, default_flow_style=True
+        ).rstrip()
+        return content[:root.start_mark.index] + replacement + content[root.end_mark.index:]
+
+    # Insert missing mappings before the first existing key at that level.
+    start = root.start_mark
+    end = start.line
     for key, runtime in root.value:
-        if key.value == "runtime" and isinstance(runtime, MappingNode):
-            for field, value in runtime.value:
-                if field.value == "schedules":
-                    lines = content.splitlines(keepends=True)
-                    end = value.end_mark.line + (1 if value.flow_style else 0)
-                    block = safe_dump(
-                        {"schedules": desired}, allow_unicode=True, sort_keys=False
-                    )
-                    replacement = [
-                        " " * field.start_mark.column + line + "\n"
-                        for line in block.splitlines()
-                    ]
-                    lines[field.start_mark.line : end] = replacement
-                    return "".join(lines)
-    document = safe_load(content)
-    document.setdefault("runtime", {})["schedules"] = desired
-    return safe_dump(document, allow_unicode=True, sort_keys=False)
+        if key.value != "runtime" or not isinstance(runtime, MappingNode):
+            continue
+        if runtime.flow_style:
+            options = parse_config(content)["runtime"]
+            block = {"runtime": options | {"schedules": desired}}
+            start, end = key.start_mark, runtime.end_mark.line + 1
+            break
+        block = {"schedules": desired}
+        start = runtime.start_mark
+        end = start.line
+        for field, value in runtime.value:
+            if field.value == "schedules":
+                start = field.start_mark
+                end = value.end_mark.line + int(
+                    value.flow_style or value.end_mark.index == len(content)
+                )
+                break
+        break
+    lines = content.splitlines(keepends=True)
+    # A block's end mark can include comments belonging to the next field.
+    end = min(end, len(lines))
+    while end > start.line and (
+        not lines[end - 1].strip() or lines[end - 1].lstrip().startswith("#")
+    ):
+        end -= 1
+    replacement = safe_dump(block, allow_unicode=True, sort_keys=False)
+    lines[start.line:end] = [
+        " " * start.column + line + "\n" for line in replacement.splitlines()
+    ]
+    return "".join(lines)
 
 
 class ScheduleManager:
@@ -86,24 +114,32 @@ class ScheduleManager:
         self.path = getattr(settings, "_source", None)
         self.lock = asyncio.Lock()
 
+    def read_source(self) -> tuple[bytes, bytes, str]:
+        """Bind the revision to the exact shared and private snapshots used."""
+        shared = config.DEFAULTS_FILE.read_bytes()
+        try:
+            raw = self.path.read_bytes()
+        except FileNotFoundError:
+            raw = b""
+        revision = hashlib.sha256(shared + b"\0" + raw).hexdigest()
+        return shared, raw, revision
+
     def revision(self):
         """Hash the source snapshot so stale forms cannot overwrite newer edits."""
-        return hashlib.sha256(self.path.read_bytes()).hexdigest() if self.path else None
+        return self.read_source()[2] if self.path else None
 
     def snapshot(self):
         """Read desired values and their revision from one source snapshot."""
         if not self.path:
             return dict(self.settings.runtime.schedules), None
-        raw = self.path.read_bytes()
-        desired = safe_load(raw).get("runtime", {}).get("schedules", {})
-        if not isinstance(desired, dict):
-            raise ValueError("runtime.schedules must be a mapping")
+        shared, raw, revision = self.read_source()
+        desired = schedule_plan(self.path, parse_config(raw), parse_config(shared))
         return {
             job: ScheduleSettings.model_validate(value)
             if isinstance(value, dict)
             else schedule_settings(value)
             for job, value in desired.items()
-        }, hashlib.sha256(raw).hexdigest()
+        }, revision
 
     async def sync(self):
         """Apply desired schedules while preserving unchanged firing history."""
@@ -206,24 +242,29 @@ class ScheduleManager:
             raise HTTPException(
                 405, "This runtime has no writable configuration source"
             )
-        if self.revision() != revision:
+        shared, raw, current = self.read_source()
+        if current != revision:
             raise HTTPException(409, "配置已被修改，请刷新后重新编辑")
-        document = safe_load(self.path.read_text(encoding="utf-8"))
-        desired = document.setdefault("runtime", {}).setdefault("schedules", {})
+        document = parse_config(raw)
+        desired = schedule_plan(self.path, document, parse_config(shared)).copy()
         if spec is None:
             desired.pop(job, None)
         else:
             desired[job] = spec.model_dump()
-        content = replace_schedules(self.path.read_text(encoding="utf-8"), desired)
-        safe_load(content)  # Validate the complete YAML before replacing its source.
+        content = replace_schedules(raw.decode("utf-8"), desired)
+        document.setdefault("runtime", {})["schedules"] = desired
+        if parse_config(content) != document:
+            raise ValueError("Schedule edit would alter other configuration values")
         # A separate file plus replace prevents a stopped service leaving half YAML.
         temporary = None
         try:
             with NamedTemporaryFile(
-                mode="w", encoding="utf-8", dir=self.path.parent, delete=False
+                mode="w", encoding="utf-8", dir=self.path.parent, prefix=".config-",
+                delete=False,
             ) as stream:
                 temporary = Path(stream.name)
-                os.chmod(temporary, self.path.stat().st_mode & 0o777)
+                if self.path.exists():
+                    os.chmod(temporary, self.path.stat().st_mode & 0o777)
                 stream.write(content)
                 stream.flush()
                 os.fsync(stream.fileno())

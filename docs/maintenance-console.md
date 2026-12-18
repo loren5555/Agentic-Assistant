@@ -64,10 +64,12 @@ workflows continue to own their component sequencing and human-review rules.
 
 ## Configuration and live synchronization
 
-The selected YAML's `runtime.schedules` is the desired-state source. The console
-writes only its schedule block, retaining surrounding configuration text where that
-block exists. It uses atomic replacement and preserves the file mode. Provider
-settings and credential values never go to the browser.
+The console shows the [effective schedule table](local-service.md#configuration-and-shutdown).
+When the service inherits the shared plan, the first edit saves the complete
+edited table under `runtime.schedules` in the private YAML. Later edits update
+that table. Deleting the last plan leaves `schedules: {}` for manual operation.
+Remove the key to inherit the shared plan again. The console replaces the private
+file atomically and keeps provider settings and credentials out of the browser.
 
 ```yaml
 runtime:

@@ -29,6 +29,7 @@ build/
 /.vscode/
 /.codex/
 /src/assistant/config.yaml
+/src/assistant/.config-*
 *.code-workspace
 
 # Internal development artifacts belong in the external developer workspace.

@@ -9,11 +9,14 @@ Responsibility:
     Discovery and evidence interpretation remain with the calling capability.
 """
 
+from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import asyncio
 import json
 import os
+import signal
 
 from pydantic import BaseModel
 
@@ -72,6 +75,7 @@ async def run_web_research[T: BaseModel](
     mcp_servers: dict[str, dict] | None = None,
     extra_environment: dict[str, str] | None = None,
     enable_web_search: bool = True,
+    validate_result: Callable[[T], None] | None = None,
 ) -> tuple[T, ExecutionProcess]:
     """Run one isolated research turn and validate its result file.
 
@@ -82,6 +86,7 @@ async def run_web_research[T: BaseModel](
         model: Explicit model, or the CLI default.
         effort: Explicit reasoning effort, or the model default.
         timeout_seconds: Deadline including tool use and final output.
+        validate_result: Check task-specific evidence before reporting invocation success.
 
     Returns:
         Structured business result and optional stdout telemetry.
@@ -134,11 +139,14 @@ async def run_web_research[T: BaseModel](
                                                 "mcp_servers": list(mcp_servers or {}),
                                                 "mcp_tools": {name: options.get("enabled_tools", [])
                                                               for name, options in (mcp_servers or {}).items()}})
+        # A tool can itself run a model. Include descendants in cancellation
+        # without placing nested, tool-free invocations in separate groups.
+        process_group = bool(mcp_servers) and os.name == "posix"
         try:
             process = await asyncio.create_subprocess_exec(
                 *command, cwd=workspace, env=environment,
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE, start_new_session=process_group,
             )
             communication = asyncio.create_task(process.communicate(prompt.encode()))
             try:
@@ -146,13 +154,19 @@ async def run_web_research[T: BaseModel](
                     asyncio.shield(communication), timeout=timeout_seconds,
                 )
             except (TimeoutError, asyncio.CancelledError):
-                if process.returncode is None:
-                    process.terminate()
+                with suppress(ProcessLookupError):
+                    if process_group:
+                        os.killpg(process.pid, signal.SIGTERM)
+                    elif process.returncode is None:
+                        process.terminate()
                 try:
                     stdout, _ = await asyncio.wait_for(asyncio.shield(communication), timeout=5)
                 except TimeoutError:
-                    if process.returncode is None:
-                        process.kill()
+                    with suppress(ProcessLookupError):
+                        if process_group:
+                            os.killpg(process.pid, signal.SIGKILL)
+                        elif process.returncode is None:
+                            process.kill()
                     stdout, _ = await communication
                 if trace is not None:
                     with observation():
@@ -178,6 +192,8 @@ async def run_web_research[T: BaseModel](
                 result = output_type.model_validate_json(raw_result)
             except (OSError, ValueError) as error:
                 raise CodexResearchError(f"Codex result could not be read: {error}", telemetry) from error
+            if validate_result is not None:
+                validate_result(result)
         except BaseException as error:
             if trace is not None:
                 with observation():

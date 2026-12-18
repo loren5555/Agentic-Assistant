@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 import sys
 from typing import TYPE_CHECKING
 
@@ -16,7 +17,7 @@ _KEY = "ASSISTANT_MCP_AMINER_API_KEY"
 
 def enabled_tools(tools: list[str], options: dict) -> list[str]:
     """Remove unavailable integrations before starting either client."""
-    unknown = set(tools) - {"calculate", "search_arxiv", "recommend_aminer"}
+    unknown = set(tools) - {"calculate", "search_arxiv", "recommend_aminer", "read_figures", "illustrate"}
     if unknown:
         raise ValueError(f"Unknown MCP tools: {sorted(unknown)}")
     return [name for name in dict.fromkeys(tools)
@@ -28,6 +29,10 @@ def _environment(names: list[str], options: dict) -> dict[str, str]:
     settings = {}
     if "search_arxiv" in names or "recommend_aminer" in names:
         settings = {k: options[k] for k in ("day", "max_queries", "frontier_days", "arxiv") if k in options}
+    if "read_figures" in names or "illustrate" in names:
+        settings["directory"] = str(options["directory"])
+    if "illustrate" in names:
+        settings["illustrator"] = options["illustrator"]
     env = {_CONFIG: json.dumps({"tools": names, "options": settings})}
     if "recommend_aminer" in names:
         env[_KEY] = options["aminer_api_key"]
@@ -44,6 +49,17 @@ def codex_tools(tools: list[str], options: dict) -> dict:
         "command": sys.executable, "args": ["-m", _MODULE],
         "env_vars": list(env), "required": True, "enabled_tools": names,
     }
+    if "read_figures" in names or "illustrate" in names:
+        # Keep the same proxy and CLI installation as the parent, without API keys.
+        inherited = ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"]
+        inherited += [key.lower() for key in inherited]
+        if "illustrate" in names:
+            inherited += ["CODEX_HOME", "PLAYWRIGHT_BROWSERS_PATH"]
+            server["tool_timeout_sec"] = options["tool_timeout_sec"]
+            # Only the explicitly enabled, private figure commission may run
+            # unattended. Keep all other tools and CLI permissions unchanged.
+            server["tools.illustrate.approval_mode"] = "approve"
+        server["env_vars"].extend(key for key in inherited if key in os.environ)
     return {"mcp_servers": {"research_sources": server}, "extra_environment": env}
 
 
@@ -78,6 +94,14 @@ def build_server(tools: list[str], options: dict) -> "MCPServer":
         from plugins.recommendations.collector.mcp_server import register_tools
 
         register_tools(server, names, options)
+    if "read_figures" in names:
+        from plugins.execution.tools.figures import register_tools
+
+        register_tools(server, Path(options["directory"]))
+    if "illustrate" in names:
+        from plugins.execution.tools.illustrate import register_tools
+
+        register_tools(server, Path(options["directory"]), options["illustrator"])
     return server
 
 

@@ -37,7 +37,7 @@ class CodexSettings(BaseModel):
         writer_model: General manuscript model, with optional paper/feed overrides.
         writer_effort: Reasoning effort used when no writing-profile override is set.
         writer_web_search: Permit public verification within the writing commission.
-        writer_timeout_seconds: Deadline for one manuscript, including verification.
+        writer_timeout_seconds: Manuscript deadline before reserving time for illustration.
         planner_model: Model for a concrete, separately reviewed execution plan.
         planner_effort: Planning reasoning effort.
         planner_timeout_seconds: Deadline including public prerequisite research.

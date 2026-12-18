@@ -1,3 +1,4 @@
+# Shared defaults. Keep credentials and personal overrides in config.yaml.
 providers:
   memory: local  # Role experience under runtime.directory/v2/memory.
   brainstorm: codex  # Synthesizes research notes and public evidence into an exploration report.
@@ -7,14 +8,14 @@ providers:
   publisher: notion  # Publishes human-accepted typed outcomes.
   project_steward: codex  # Runs only when both Projects and Tasks data source IDs are set.
   direction_proposer: local  # Develops research directions as approved work.
-  planner: codex  # Researches prerequisites and returns a plan for review.
+  planner: local  # Returns a concrete plan for review.
   router: local  # Selects the action displayed before proposal approval.
-  investigator: codex  # Uses the CLI harness for public-source investigation.
+  investigator: local  # Answers questions by investigating public sources.
   proposer: local  # Drafts proposals for individual items.
   workbench: notion  # Stores reports and proposals for human review.
   worker: local  # Completes approved tasks using supplied materials.
   curator: local  # Extracts reusable knowledge from accepted results.
-  writer: local
+  writer: codex
   illustrator: codex
   discovery_pool: notion  # Broad discoveries and optional preference feedback.
   feed: notion  # Manages research interests, recommendations, and follow-ups.
@@ -27,15 +28,19 @@ runtime:
   batch_size: 20
   service:
     port: 8765  # Loopback only; use the same port for serve and CLI clients.
-  # The browser saves online edits here. Compact cron strings remain supported.
-  # Full form: {cron: "0 0 7 * * *", timezone: Asia/Shanghai, enabled: false}
+  # Shared plan for the standard private configuration with a Notion token.
+  # A private schedules map replaces the whole plan. Use {} for manual mode.
   schedules:
-    review-projects:
-      cron: "0 0 11 * * 6"
-      timezone: Asia/Shanghai
-      enabled: false
-    recommend-papers-deep: "0 0 7 * * 0"  # Sunday 07:00, Asia/Shanghai.
-    recommend-papers-light: "0 0 7 * * 1-6"  # Other six days; same daily edition.
+    review-projects: {cron: "0 0 11 * * 6", timezone: Asia/Shanghai, enabled: true}
+    recommend-papers-deep: {cron: "0 30 6 * * 0", timezone: Asia/Shanghai, enabled: true}
+    recommend-papers-light: {cron: "0 0 7 * * 1-6", timezone: Asia/Shanghai, enabled: true}
+    organize-papers: {cron: "0 0 3 * * *", timezone: Asia/Shanghai, enabled: true}
+    organize-articles: {cron: "0 0 4 * * *", timezone: Asia/Shanghai, enabled: true}
+    propose-tasks: {cron: "0 35 0,9,12,15,18,21 * * *", timezone: Asia/Shanghai, enabled: true}
+    process-signals: {cron: "0 32 0,12,15,18,21 * * *", timezone: Asia/Shanghai, enabled: true}
+    process-workbench: {cron: "0 0 0,10,12,14,16,18,20,22 * * *", timezone: Asia/Shanghai, enabled: true}
+    brainstorm-material: {cron: "0 0 8 * * 2,5", timezone: Asia/Shanghai, enabled: true}
+    brainstorm-idea: {cron: "0 0 9 * * 0", timezone: Asia/Shanghai, enabled: true}
   recommendations:
     # Manage research directions in Notion under Assistant / Recommendation Tags.
     pool_size: 100
@@ -67,43 +72,44 @@ runtime:
 
 tools:
   worker: [calculate]
+  writer: [read_figures, illustrate]
   collector: [search_arxiv, recommend_aminer]
   brainstorm: [search_arxiv, recommend_aminer]
   investigator: [search_arxiv, recommend_aminer]
 
 local:
   # openai-chatgpt: and legacy openai-codex: use the Assistant ChatGPT login.
-  router_model: openai-chatgpt:gpt-6-luna
+  router_model: openai-codex:gpt-6-luna
   router_effort: low
   timeout_seconds: 120
-  proposer_model: openai-chatgpt:gpt-6.1-sol
+  proposer_model: openai-codex:gpt-6.3-astra
   # reconciler_model: Defaults to proposer_model for current-task composition.
   reconciler_timeout_seconds: 180
   # memory_reviewer_model: Defaults to proposer_model for feedback review.
-  organizer_model: openai-chatgpt:gpt-6.1-sol
+  organizer_model: openai-codex:gpt-6-luna
   organizer_effort: low
   organizer_timeout_seconds: 180
   proposer_effort: medium
   proposer_timeout_seconds: 180
-  planner_model: openai-chatgpt:gpt-6.2-astra
+  planner_model: openai-codex:gpt-6.3-astra
   planner_effort: high
   planner_timeout_seconds: 180
-  worker_model: openai-chatgpt:gpt-6.2-sol
+  worker_model: openai-codex:gpt-6.2-sol
   worker_effort: medium
-  worker_timeout_seconds: 180
+  worker_timeout_seconds: 600
   writer_web_search: true  # Set false to disable public checks for all local Writer tasks.
   writer_timeout_seconds: 300  # Manuscript deadline including verification.
   paper_writer_timeout_seconds: null  # Optional profile override.
   feed_writer_timeout_seconds: null
-  curator_model: openai-chatgpt:gpt-6.1-sol
+  curator_model: openai-codex:gpt-6.2-sol
   curator_effort: medium
   curator_timeout_seconds: 180
-  investigator_model: openai-chatgpt:gpt-6.2-sol
+  investigator_model: openai-codex:gpt-6.3-astra
   investigator_effort: high
   investigator_timeout_seconds: 300
   writer_model: openai-codex:gpt-6.3-astra
   pool_candidate_timeout_seconds: 180
-  recommendation_model: openai-chatgpt:gpt-6-astra
+  recommendation_model: openai-codex:gpt-6.3-astra
   writer_effort: medium
   feed_writer_model: openai-codex:gpt-6.3-astra
   feed_writer_effort: medium
@@ -118,57 +124,56 @@ codex:
   router_effort: low
   timeout_seconds: 120
   executable: codex
-  writer_model: gpt-6.1-sol
+  writer_model: gpt-6.3-astra
   writer_web_search: true  # Set false to disable public checks for all Codex Writer tasks.
   writer_effort: medium
   writer_timeout_seconds: 300
-  # Optional format-specific overrides; otherwise writer_model/effort apply.
-  # paper_writer_model: gpt-6.1-sol
-  # feed_writer_model: gpt-6-luna
-  planner_model: gpt-6.2-astra
+  # Feed inherits the general model and effort. Papers request more reasoning.
+  paper_writer_effort: high
+  planner_model: null
   planner_effort: high
   planner_timeout_seconds: 300
-  investigator_model: gpt-6.2-sol
+  investigator_model: gpt-6.3-astra
   investigator_effort: high
   investigator_timeout_seconds: 300
-  brainstorm_model: gpt-6.2-astra
+  brainstorm_model: gpt-6.3-astra
   brainstorm_effort: high
   brainstorm_timeout_seconds: 600
-  project_steward_model: gpt-6.1-sol
+  project_steward_model: null
   project_steward_effort: medium
   project_steward_timeout_seconds: 300
-  experiment_model: gpt-6.2-astra
+  experiment_model: gpt-6.3-astra
   experiment_effort: high
   experiment_timeout_seconds: 3600
-  discovery_model: gpt-6-astra
+  discovery_model: gpt-6.3-astra
   discovery_effort: high
   discovery_timeout_seconds: 600
   discovery_max_candidates: 60
   discovery_recent_days: 7
-  evidence_model: gpt-6.1-sol
+  evidence_model: gpt-6-luna
   evidence_effort: medium
   evidence_timeout_seconds: 180
 
 notion:
-  assistant_page_id: <<notion-assistant-page-id>>
+  assistant_page_id: ""
   focused_dashboard_page_id: ""  # Optional. Notion Dashboard with the dedicated 🔎 callout.
   focused_research_feed_data_source_id: ""  # Optional. Notion archive for selected focused papers.
   recommendation_tags_data_source_id: ""  # Optional. Setup locates or creates Recommendation Tags under Assistant.
-  discovery_pool_data_source_id: <<notion-discovery-pool-data-source-id>>
-  token: <<notion-token>>
-  inbox_data_source_id: <<notion-inbox-data-source-id>>
-  todo_data_source_id: <<notion-todo-data-source-id>>
+  discovery_pool_data_source_id: ""
+  token: ""
+  inbox_data_source_id: ""
+  todo_data_source_id: ""
   projects_data_source_id: ""  # Optional Projects database, used with tasks_data_source_id.
   tasks_data_source_id: ""  # Optional Tasks database, related to Projects.
-  workbench_data_source_id: <<notion-workbench-data-source-id>>
-  knowledge_data_source_id: <<notion-knowledge-data-source-id>>
+  workbench_data_source_id: ""
+  knowledge_data_source_id: ""
   sparks_data_source_id: ""  # Setup locates or creates Sparks under Assistant.
-  ideas_data_source_id: <<notion-ideas-data-source-id>>
-  notero_data_source_id: <<notion-notero-data-source-id>>
-  simpread_data_source_id: <<notion-simpread-data-source-id>>
-  papers_data_source_id: <<notion-papers-data-source-id>>
-  research_interests_data_source_id: <<notion-research-interests-data-source-id>>
-  research_feed_data_source_id: <<notion-research-feed-data-source-id>>
+  ideas_data_source_id: ""
+  notero_data_source_id: ""
+  simpread_data_source_id: ""
+  papers_data_source_id: ""
+  research_interests_data_source_id: ""
+  research_feed_data_source_id: ""
 
 # Public preprint metadata; AMiner complements this source when its key is set.
 arxiv:
