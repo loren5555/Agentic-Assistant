@@ -29,7 +29,8 @@ from assistant.workflows.tasks import focused_papers as focused_tasks
 from assistant.workflows.tasks import research_newspaper as newspaper_tasks
 from assistant.components.data.discovery_pool.models import DiscoveryEntry
 from assistant.components.recommendations.recommender.models import (
-    CATEGORIES, ColumnEditionReport, EditionItem, Recommendation, RecommendationAssessment, RecommendationRun,
+    CATEGORIES, ColumnEditionReport, EditionItem, Recommendation, RecommendationAssessment,
+    RecommendationRun, visual_details,
 )
 from assistant.components.recommendations.recommender.policy import (
     COLUMN_PURPOSES, column_order, has_substantive_evidence,
@@ -40,6 +41,7 @@ from assistant.runtime.index import WorkIndex
 from assistant.runtime.services import Services
 from logger import get_logger, trace_call
 from plugins._shared.chatgpt import ChatGPTAuthError
+from plugins._shared.notion.excerpts import report_data, report_text
 from assistant.components.recommendations.discovery.source_policy import is_public_web_url, primary_candidate
 
 
@@ -394,10 +396,14 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             self._reject(report, candidate, f"Article writing failed: {type(error).__name__}: {error}", category)
             self.logger.exception("Article writing failed: %s. Continuing candidates.", candidate.title)
             return False
-        url = await self.publish(recommendation, day, report)
+        receipt = await self.publish(recommendation, day, report)
+        if isinstance(receipt, str):
+            # A replayed DBOS step or a legacy adapter can only confirm the page URL.
+            detail = visual_details(manuscript, "已确认正文链接，发布记录未提供封面状态")
+            receipt = EditionItem(title=candidate.title, url=receipt, detail=report_text(detail))
         report.selected.append(recommendation)
-        report.published.append(url)
-        report.columns[category].published.append(EditionItem(title=candidate.title, url=url))
+        report.published.append(receipt.url)
+        report.columns[category].published.append(receipt)
         counts[category] += 1
         entry = next((entry for entry in entries if entry.candidate.id == candidate.id), None)
         if entry is not None:
@@ -608,7 +614,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
     @DBOS.step(name="ResearchWorkflows.publish")
     @trace_call("step", "publish")
     async def publish(self, recommendation: Recommendation, day: str,
-                report: RecommendationRun) -> str:
+                      report: RecommendationRun) -> EditionItem | str:
         """Publish with a stable key and save the mapping only after readback.
 
         Args:
@@ -617,7 +623,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             report: Current progress to preserve when publication fails.
 
         Returns:
-            Verified feed URL.
+            Verified Feed item, or a legacy URL.
         """
         identity = candidate_identity(recommendation.candidate)
         key = hashlib.sha256(f"research-feed:{identity}".encode()).hexdigest()
@@ -627,13 +633,15 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             extra={"details": {'candidate': recommendation.candidate.id}},
         )
         try:
-            url = self.services.publisher.publish_recommendation(recommendation, key)
+            receipt = self.services.publisher.publish_recommendation(recommendation, key)
+            url = receipt if isinstance(receipt, str) else receipt.url
         except Exception as error:
+            detail = report_text(visual_details(recommendation.manuscript, f"{type(error).__name__}: {error}"))
             self.logger.exception(
-                'Recommendation publication failed; preserving recovery report.',
+                'Recommendation publication failed; preserving recovery report. %s', detail,
                 extra={"details": {'candidate': recommendation.candidate.id, 'workflow': DBOS.workflow_id}},
             )
-            report.pending_recovery[recommendation.candidate.id] = f"{type(error).__name__}: {error}"
+            report.pending_recovery[recommendation.candidate.id] = detail
             # Record failure inside the incomplete step: replay keeps the same step order.
             await self._record_report(day, report)
             raise
@@ -643,9 +651,9 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
                                    recommendation.candidate.published_date, day)
         self.logger.info(
             'Recommendation publication verified.',
-            extra={"details": {'candidate': recommendation.candidate.id, 'url': url}},
+            extra={"details": {'candidate': recommendation.candidate.id, 'url': report_text(url)}},
         )
-        return url
+        return receipt
 
     @DBOS.step(name="ResearchWorkflows.save_report")
     @trace_call("step", "save_report")
@@ -687,7 +695,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             record_event: Record a DBOS event inside a step; workflow-level failure
                 reports write only the file so retry does not shift step numbers.
         """
-        data = report.model_dump(mode="json")
+        data = report_data(report.model_dump(mode="json"))
         if record_event:
             await DBOS.set_event_async("report", data)
         reports = self.directory / "recommendations"

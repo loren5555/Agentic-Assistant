@@ -9,9 +9,8 @@ Responsibility:
 """
 
 from typing import Protocol
-from assistant.components.recommendations.discovery.models import DiscoveryResult, PaperCandidate, ResearchInterest
-from assistant.components.recommendations.evidence_reader.models import PaperEvidence
-from assistant.components.recommendations.recommender.models import Recommendation, RecommendationAssessment
+from assistant.components.recommendations.discovery.models import PaperCandidate, ResearchInterest
+from assistant.components.recommendations.recommender.models import EditionItem, Recommendation
 
 
 class ResearchFeedProtocol(Protocol):
@@ -48,7 +47,7 @@ class ResearchFeedProtocol(Protocol):
         """
         ...
 
-    def publish(self, recommendation: Recommendation, key: str) -> str:
+    def publish(self, recommendation: Recommendation, key: str) -> EditionItem | str:
         """Publish or recover one recommendation under a stable key.
 
         Args:
@@ -56,6 +55,6 @@ class ResearchFeedProtocol(Protocol):
             key: Stable publication identifier supplied by the workflow.
 
         Returns:
-            Verified destination URL.
+            Edition item with cover readback, or a legacy destination URL.
         """
         ...

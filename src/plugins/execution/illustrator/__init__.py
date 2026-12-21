@@ -1,1 +1,1 @@
-"""Providers for interactive manuscript illustrations."""
+"""Providers for static and interactive manuscript illustrations."""

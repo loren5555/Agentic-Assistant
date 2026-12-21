@@ -91,14 +91,19 @@ sequenceDiagram
             Figures-->>Writer: Verified images, captions and source references
         end
         opt Exploring a mechanism helps the reader
-            Writer->>Illustrator: Commission or revise an interactive figure
-            Illustrator-->>Writer: Figure reference and browser observations
+            Writer->>Illustrator: Commission or revise a static or interactive figure with optional attachments
+            Illustrator-->>Writer: PNG preview, browser observations and figure reference
         end
-        Writer-->>Editor: Publication drafts
+        Writer-->>Editor: Drafts, verified body figures, cover choice and drawing outcomes
         Editor->>Feed: Publish qualified articles, prioritizing one per column
+        Feed->>Feed: Place images and embeds, preserve existing covers
+        opt Empty cover and a verified PNG is available
+            Feed->>Feed: Apply the selected cover and verify by readback
+        end
+        Feed-->>Editor: Article link and verified, preserved or missing cover
         Feed-->>State: Record confirmed publication and age-at-recommendation
         Editor->>Pool: Mark confirmed selections
-        Editor->>State: Save coverage, evidence, confirmed articles and gaps
+        Editor->>State: Save coverage, evidence, articles, figure sources, cover outcomes and gaps
     end
     Daily-->>Dispatch: Broad edition result or error
     opt Live recommendation providers

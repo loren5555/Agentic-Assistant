@@ -9,6 +9,7 @@ from assistant.components.data.publisher.models import BriefPublicationReceipt, 
 from plugins.data.publisher.notion.artifacts import ArtifactPublisher
 from plugins.data.publisher.notion.briefs import BriefPublisher
 from assistant.components.recommendations.discovery.models import PaperCandidate
+from assistant.components.recommendations.recommender.models import EditionItem
 from assistant.components.recommendations.discovery.identity import candidate_identity
 from logger import get_logger, trace_call
 
@@ -29,7 +30,7 @@ class InformationPublisher:
         self.logger = get_logger("plugins.data.publisher.notion")
 
     @trace_call("component", "publisher.publish_recommendation")
-    def publish_recommendation(self, recommendation, key: str) -> str:
+    def publish_recommendation(self, recommendation, key: str) -> EditionItem:
         """Store a completed Markdown article using the Feed destination adapter."""
         return self.feed.publish(recommendation, key)
 

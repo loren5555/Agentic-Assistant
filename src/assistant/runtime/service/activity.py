@@ -11,6 +11,8 @@ import re
 from threading import Lock
 
 from assistant.runtime.invocations import BoundedPayload, safe_payload
+from assistant.components.execution.writer.models import Manuscript
+from assistant.components.recommendations.recommender.models import visual_details
 from assistant.runtime.serialization import ComponentSerializer
 from assistant.runtime.web_search import source_links, web_searches
 from .metadata import JOB_LABELS, label
@@ -139,8 +141,8 @@ def describe(value):
             v = "、".join(filter(None, (clean(x) for x in v[:12])))
         elif isinstance(v, bool):
             v = "是" if v else "否"
-        if clean(v):
-            lines.append(f"{caption}：{JOB_LABELS.get(v, v)[:8000]}")
+        if text := clean(v):
+            lines.append(f"{caption}：{JOB_LABELS.get(text, text)}")
     if "report" in obj and "proposals" in obj:
         if not obj.get("seed"):
             return ["本次未找到待探索的研究材料。"]
@@ -228,6 +230,10 @@ def business_step(row, *, report_context=None):
     obj = values(value)
     module = calling_module(name, obj)
     lines = describe(value)
+    if name == "publish" and clean(obj.get("detail")):
+        lines.append(clean(obj["detail"]))
+    if name == "write_feed" and isinstance(value, Manuscript):
+        lines.append(clean(visual_details(value, "尚未发布")))
     if name == "save_result":
         result = obj.get("result")
         if values(result).get("delivery_source") == "external":

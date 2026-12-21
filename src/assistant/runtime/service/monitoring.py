@@ -21,6 +21,7 @@ from starlette.routing import Route
 
 from assistant.runtime.invocations import redact_text, safe_payload
 from logger import get_logger
+from plugins._shared.notion.excerpts import report_data
 
 from .activity import UsageTotals, activity, call_detail, calls_page
 from .presentation import error_message
@@ -57,19 +58,24 @@ def focused_overview(index):
 
 
 def document(value):
+    """Prepare saved values for display without sending media or expiring links."""
+    return report_data(_document(value))
+
+
+def _document(value):
     """Convert saved typed values into inspectable JSON, never rendered HTML."""
     if isinstance(value, WorkflowStatus):
-        return {field: document(getattr(value, field, None)) for field in (
+        return {field: _document(getattr(value, field, None)) for field in (
             "workflow_id", "name", "status", "created_at", "completed_at", "output", "error"
         )}
     if isinstance(value, BaseModel):
         return value.model_dump(mode="json")
     if is_dataclass(value) and not isinstance(value, type):
-        return document(asdict(value))
+        return _document(asdict(value))
     if isinstance(value, dict):
-        return {str(key): document(item) for key, item in value.items()}
+        return {str(key): _document(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
-        return [document(item) for item in value]
+        return [_document(item) for item in value]
     if isinstance(value, (date, datetime, Path, Enum)):
         return str(value)
     if value is None or isinstance(value, (str, int, float, bool)):

@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 
 from assistant.components.recommendations.focused_queries import query_key
 from assistant.runtime.invocations import redact_text
+from plugins._shared.notion.excerpts import report_text
 
 
 OPAQUE = re.compile(r"^(?:[\w-]+:)?[\da-f-]{32,}$|^gAS[A-Za-z0-9+/=]{16,}$", re.I)
@@ -32,7 +33,7 @@ def values(obj):
 def clean(value):
     if not isinstance(value, str) or OPAQUE.fullmatch(value.strip()):
         return ""
-    return redact_text(value.strip()[:9000])[:8000]
+    return redact_text(report_text(value.strip()[:9000]))[:8000]
 
 
 def saved_url(value):
@@ -351,6 +352,9 @@ def build_report(name, value, lines, errors, *, following=None, fallback_idea=No
         subject, work = clean(obj.get("day")), report(summary)
     elif name == "save_report" and "edition_columns" in values(value):
         subject, work = _recommendation_edition(value)
+    elif name == "publish" and "detail" in values(value):
+        subject = clean(values(value).get("title"))
+        work = report(clean(values(value)["detail"]), section("已发布文章", [titled(value)]))
     elif name in {"read", "read_focused_evidence", "prepare_article"} and "primary_source" in values(value):
         subject, work = _paper_evidence(value)
     elif name in {"assess_focused_idea_paper", "assess_focused_paper"} and checkpoint == "saved":

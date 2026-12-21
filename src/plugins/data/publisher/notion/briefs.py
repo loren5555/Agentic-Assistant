@@ -479,7 +479,7 @@ class BriefPublisher(BriefPublisherProtocol):
         content = article_body(brief.content, brief.title)
         # A transient insertion anchor cannot serve as the permanent article boundary.
         if not incremental and PLACEHOLDER.match(content):
-            content = "### 交互图解\n\n" + content
+            content = "### 图解\n\n" + content
         # Reserve the append-only discussion anchor outside the replaceable article.
         content = re.sub(r"^## (?:研究讨论|Research discussion)$", "## 讨论", content, flags=re.MULTILINE)
         link = (brief.reading.paper_url or capture.metadata.get("URL") or capture.metadata.get("Link")

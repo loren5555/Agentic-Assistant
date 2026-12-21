@@ -1,39 +1,34 @@
-"""Commission verified interactive figures in a single Writer MCP session."""
+"""Commission verified figures in a single Writer MCP session."""
 
 import asyncio
 import json
 from pathlib import Path
-
-from pydantic import BaseModel
+from secrets import token_hex
+from typing import Literal
 
 from assistant.components.execution.illustrator.models import (
-    FigureId, Illustration, IllustrationRequest, RequiredText,
+    IllustrationRequest, decode_preview_png,
 )
 from logger import get_logger
+from .attachments import Attachment, AttachmentError, VerifiedFigure, prepare
 
 MAX_CALLS = 4
+_CALLS_FILE = "illustration-calls.json"
 logger = get_logger("plugins.execution.tools.illustrate")
 
 
-class VerifiedFigure(BaseModel):
-    """Keep the exact commission alongside its private, browser-tested document."""
-
-    request: IllustrationRequest
-    figure: Illustration
-
-    @classmethod
-    def load(cls, directory: Path, figure_id: str) -> "VerifiedFigure":
-        """Accept only a verified figure from this invocation matching the body marker."""
-        path = directory / f"illustration-{figure_id}.json"
-        if path.is_symlink() or not path.is_file():
-            raise ValueError(f"Unverified illustration: {figure_id}")
-        saved = cls.model_validate_json(path.read_bytes())
-        if saved.request.id != figure_id or saved.figure.id != figure_id:
-            raise ValueError(f"Mismatched illustration: {figure_id}")
-        return saved
+def call_outcomes(directory: Path) -> list[str]:
+    """Return one sanitized failure or an empty success string per invocation."""
+    path = directory / _CALLS_FILE
+    if not path.exists():
+        return []
+    outcomes = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(outcomes, list) or not all(isinstance(value, str) for value in outcomes):
+        raise ValueError("Invalid illustration call record")
+    return outcomes
 
 
-def _diagnosis(error: Exception) -> str:
+def diagnosis(error: Exception) -> str:
     """Describe failed stages without exposing raw model output or command diagnostics."""
     from playwright.async_api import Error as BrowserError
     from plugins._shared.codex.web import CodexResearchError
@@ -55,8 +50,10 @@ def _diagnosis(error: Exception) -> str:
         if "executable doesn't exist" in detail:
             return "Firefox is not installed"
         return "Firefox could not render or exercise the figure"
+    if isinstance(error, AttachmentError):
+        return str(error)
     if isinstance(error, ValueError):
-        return "HTML verification failed: check the document, controls, results and reset"
+        return "Figure verification failed: check the format, image and any controls"
     if isinstance(error, TimeoutError):
         return "Codex or Firefox timed out"
     if isinstance(error, OSError):
@@ -64,61 +61,94 @@ def _diagnosis(error: Exception) -> str:
     return type(error).__name__
 
 
-def register_tools(server, directory: Path, options: dict) -> None:
+def register_tools(server, directory: Path, options: dict, *, web_search: bool = False) -> None:
     """Serialize commissions so a successful revision replaces exactly one figure."""
-    from mcp.types import CallToolResult, TextContent, ToolAnnotations
+    from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
     from plugins.execution.illustrator.codex import Illustrator
 
     illustrator = Illustrator(options)
     lock = asyncio.Lock()
     retained = set()
     remaining = MAX_CALLS
+    outcomes = []
+
+    def record(reason: str) -> None:
+        """Save only sanitized outcomes for the Writer, including failed revisions."""
+        outcomes[-1] = reason
+        path = directory / _CALLS_FILE
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(outcomes), encoding="utf-8")
+        temporary.replace(path)
 
     def failure(figure_id: str, reason: str) -> CallToolResult:
         """Report sanitized failures directly; the SDK hides exception messages."""
+        record(reason)
         logger.warning("Illustration failed: id=%s reason=%s.", figure_id, reason)
         message = f"Illustration {figure_id} failed: {reason}. Remaining calls: {remaining}."
         return CallToolResult(isError=True, content=[TextContent(text=message)])
 
     @server.tool(annotations=ToolAnnotations(destructive_hint=False))
-    async def illustrate(id: FigureId, purpose: RequiredText, instructions: RequiredText,
-                         expected_observation: RequiredText, formulas_and_data: RequiredText) -> CallToolResult:
-        """Generate one offline interactive figure from a self-contained commission.
+    async def illustrate(commission: str, attachments: list[Attachment] | None = None,
+                         format: Literal["auto", "static", "interactive"] = "auto") -> CallToolResult:
+        """Describe what the reader should understand. Prefer static unless interaction helps.
 
-        Include the reader's question, interaction, parameter ranges, units, formulas,
-        data provenance and checkable expected observations. Reuse an id to revise.
-        Returns a body marker, observed states and operating notes, never the HTML.
+        Attach up to eight items as {kind, value, name?}. Use text, url (public
+        lookup only), image (base64 PNG/JPEG), file (name plus UTF-8 text for
+        CSV/TSV/JSON/MD/TXT or base64 PDF, first eight pages of text only),
+        source_figure (a read_figures raster marker), or preview (one illustration
+        marker to revise in place). No local paths. Up to four images, 2 MiB per
+        binary, 120000 characters total text. Returns a marker, notes and PNG.
         """
         nonlocal remaining
         async with lock:
+            outcomes.append("")
+            record("制图未完成")
             if remaining <= 0:
-                return failure(id, "Illustration budget exhausted. Use verified figures or prose")
+                return failure("request", "Illustration budget exhausted. Use verified figures or prose")
             remaining -= 1
-            if id not in retained and len(retained) >= 2:
-                return failure(id, "At most two illustrations. Reuse an existing id to revise")
-            request = IllustrationRequest(
-                id=id, purpose=purpose, expected_observation=expected_observation,
-                instructions=f"{instructions}\n公式与数据\n{formulas_and_data}",
-            )
-            logger.info("Illustration started: id=%s remaining=%d.", id, remaining)
+            if not commission.strip():
+                return failure("request", "Describe what the reader should understand")
+            figure_id = "f" + token_hex(4)
             try:
-                figure = await illustrator.commission(request)
-                if figure.id != id:
+                materials = await prepare(attachments or [], directory, web_search=web_search)
+                if materials.revision:
+                    figure_id = materials.revision.id
+                    if figure_id not in retained:
+                        return failure(figure_id, "Use an illustration marker from this session")
+                elif len(retained) >= 2:
+                    return failure(figure_id, "At most two figures. Attach a preview to revise")
+                request = IllustrationRequest(
+                    id=figure_id, purpose=(materials.revision.purpose if materials.revision
+                                           else commission.strip().splitlines()[0][:160]),
+                    instructions=commission, expected_observation="依据委托核对读者能从图中观察到的关系。",
+                )
+                logger.info("Illustration started: id=%s remaining=%d.", figure_id, remaining)
+                figure = await illustrator.commission(
+                    request, context=materials.context, format=format, images=materials.images,
+                    web_search=web_search, public_urls=materials.public_urls,
+                )
+                if figure.id != figure_id:
                     raise ValueError("Illustrator returned the wrong figure id")
+                decode_preview_png(figure.preview_png)
                 verified = VerifiedFigure(request=request, figure=figure)
-                target = directory / f"illustration-{id}.json"
+                result = {"marker": "{{illustration:" + figure_id + "}}", "format": figure.format,
+                          "verification": figure.verification, "remaining_calls": remaining}
+                response = CallToolResult(
+                    content=[TextContent(text=json.dumps(result, ensure_ascii=False)),
+                             ImageContent(data=figure.preview_png, mimeType="image/png")],
+                    structuredContent=result,
+                )
+                target = directory / f"illustration-{figure_id}.json"
                 temporary = target.with_suffix(".tmp")
                 temporary.write_text(verified.model_dump_json(), encoding="utf-8")
                 temporary.replace(target)
-                retained.add(id)
+                retained.add(figure_id)
             except asyncio.CancelledError:
-                logger.warning("Illustration cancelled: id=%s.", id)
+                logger.warning("Illustration cancelled: id=%s.", figure_id)
                 raise
             except Exception as error:
                 # Avoid returning CLI diagnostics, model HTML or private paths over MCP.
-                return failure(id, _diagnosis(error))
-            logger.info("Illustration completed and verified: id=%s.", id)
-            result = {"marker": "{{illustration:" + id + "}}", "verification": figure.verification[:2000],
-                      "remaining_calls": remaining}
-            return CallToolResult(content=[TextContent(text=json.dumps(result, ensure_ascii=False))],
-                                  structuredContent=result)
+                return failure(figure_id, diagnosis(error))
+            record("")
+            logger.info("Illustration completed and verified: id=%s.", figure_id)
+            return response

@@ -140,16 +140,27 @@ OpenReview is excluded from collection and reading. Cached candidates are read t
 independent DOI or source link when available; OpenReview-only entries are skipped.
 The default Writer uses Codex CLI with `gpt-6.3-astra`, medium effort for Feed
 and Knowledge and high effort for Papers. Set `providers: {writer: local}` in
-your private file to use the PydanticAI implementation. For interactive articles sign in to the
+your private file to use the PydanticAI implementation. For original illustrations sign in to the
 Codex CLI and install the verification browser as the service user with
 `uv run playwright install firefox`. Restart the service after changing configuration.
 
 When drafting a full Feed, Papers or Knowledge article, Codex Writer can inspect
-original arXiv figures and commission up to two interactive figures through MCP.
-Illustrator builds each interactive figure and checks it in Firefox. Writer uses
-the observations to explain, revise or omit the figure. Only verified figures
-referenced in the final article go to Publisher. Unresolved references block
-delivery. See [writing settings](docs/codex-execution-providers.md).
+arXiv figures and commission static or interactive illustrations through MCP.
+For example, ask for a diagram of how two methods route information, or a
+slider that shows how a threshold changes the result. Illustrator renders
+the figure in Firefox and returns a PNG preview and check results. Writer
+can revise, omit or keep up to two illustrations. Writer selects verified
+figures for the article and chooses the Feed cover separately.
+See the [writing settings](docs/codex-execution-providers.md)
+for optional attachments and limits.
+
+Notion shows static figures as images and interactive figures as embedded HTML.
+Workbench shows a description until archival. A Research Feed cover can use an
+original paper figure, a static illustration or the initial view of an interactive
+figure. It can appear just on the card. Publisher preserves existing covers and
+checks each newly uploaded cover. To display covers on cards, choose **Page cover**
+as the card preview in your Gallery view. Assistant leaves the view settings
+unchanged.
 
 Prepare the assistant-owned schema explicitly:
 
@@ -594,6 +605,12 @@ Sunday 06:30 deep and Monday-Saturday 07:00 light schedules gather candidates fo
 shared daily edition. Successful initial collections are reused within their ISO week
 or day. In execution history, open **收集研究候选** and the edition report to inspect
 what each column searched for, its candidates, follow-up searches and actual publications.
+Open **发布每日推荐** for a single article or **汇总每日推荐四栏工作** for the day.
+Each entry lists the body figures, the cover choice and reason, drawing calls
+and failures, and whether the page cover was verified, preserved or missing.
+An article with no usable cover can still be published. If Notion cannot confirm
+a cover write, the recovery report links to the published article. Resume the
+failed workflow to retry on the same page.
 Discovery Pool supports a quick skim in Chinese. Research Feed articles, summaries,
 captions and recommendation reasons default to Simplified Chinese. Original source
 titles and technical terms are preserved. New Research Feed entries use the existing
@@ -768,7 +785,7 @@ src/assistant/
       planner/                 concrete plans and limits for review
       investigator/            public-source investigation
       task_worker/             approved execution and typed task results
-      illustrator/             optional interactive figures and browser checks
+      illustrator/             static and interactive figures with browser checks
       writer/                  reader-facing manuscripts and destination standards
     recommendations/
       collector/               acquisition briefs, saved directions and breadth-by-age policy

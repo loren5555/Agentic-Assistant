@@ -33,6 +33,7 @@ def _environment(names: list[str], options: dict) -> dict[str, str]:
         settings["directory"] = str(options["directory"])
     if "illustrate" in names:
         settings["illustrator"] = options["illustrator"]
+        settings["web_search"] = options.get("web_search") is True
     env = {_CONFIG: json.dumps({"tools": names, "options": settings})}
     if "recommend_aminer" in names:
         env[_KEY] = options["aminer_api_key"]
@@ -53,8 +54,9 @@ def codex_tools(tools: list[str], options: dict) -> dict:
         # Keep the same proxy and CLI installation as the parent, without API keys.
         inherited = ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"]
         inherited += [key.lower() for key in inherited]
+        inherited.append("PLAYWRIGHT_BROWSERS_PATH")
         if "illustrate" in names:
-            inherited += ["CODEX_HOME", "PLAYWRIGHT_BROWSERS_PATH"]
+            inherited.append("CODEX_HOME")
             server["tool_timeout_sec"] = options["tool_timeout_sec"]
             # Only the explicitly enabled, private figure commission may run
             # unattended. Keep all other tools and CLI permissions unchanged.
@@ -101,7 +103,8 @@ def build_server(tools: list[str], options: dict) -> "MCPServer":
     if "illustrate" in names:
         from plugins.execution.tools.illustrate import register_tools
 
-        register_tools(server, Path(options["directory"]), options["illustrator"])
+        register_tools(server, Path(options["directory"]), options["illustrator"],
+                       web_search=options.get("web_search") is True)
     return server
 
 

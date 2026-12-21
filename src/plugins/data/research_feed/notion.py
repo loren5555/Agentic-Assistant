@@ -5,13 +5,15 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 import hashlib
 
-from plugins._shared.notion.illustrations import IllustratedArticle
+from plugins._shared.notion.illustrations import IllustratedArticle, Upload
+from plugins._shared.notion.excerpts import report_text
 from plugins._shared.notion.article import article_body, with_sources
 from plugins._shared.notion.client import Client
+from plugins._shared.notion.markdown import page_markdown
 
 from assistant.components.recommendations.discovery.identity import candidate_identity
 from assistant.components.recommendations.discovery.models import PaperCandidate, ResearchInterest
-from assistant.components.recommendations.recommender.models import Recommendation
+from assistant.components.recommendations.recommender.models import EditionItem, Recommendation, visual_details
 from assistant.components.recommendations.recommender.policy import has_substantive_evidence
 from logger import get_logger, trace_call
 from plugins._shared.notion.config import ResearchFeedSettings
@@ -108,7 +110,7 @@ class ResearchFeed:
         return preferences
 
     @trace_call("component", "recommendations.publish")
-    def publish(self, recommendation: Recommendation, key: str) -> str:
+    def publish(self, recommendation: Recommendation, key: str) -> EditionItem:
         """Publish a real qualified recommendation and confirm its identity marker.
 
         Args:
@@ -116,7 +118,7 @@ class ResearchFeed:
             key: Stable identity chosen by the workflow.
 
         Returns:
-            Verified recommendation URL.
+            Verified recommendation link and the observed cover outcome.
         """
         candidate = recommendation.candidate
         evidence = recommendation.evidence
@@ -140,6 +142,8 @@ class ResearchFeed:
         body = with_sources(article_body(recommendation.manuscript.content, candidate.title),
                             ("原文", candidate.url), ("官方来源", assessment.official_source_url))
         article = IllustratedArticle(body, getattr(recommendation.manuscript, "illustrations", []), key)
+        visuals = getattr(recommendation.manuscript, "feed_visuals", None)
+        preview = article.feed_cover(visuals, key)
         settings = self.settings
         with Client(auth=settings.token) as client:
             source = client.data_sources.retrieve(data_source_id=settings.research_feed_data_source_id)
@@ -179,12 +183,15 @@ class ResearchFeed:
                 )
                 page_id = page["id"]
             article.complete(client, page_id)
-            url = self._verify(client, page_id, "Stable ID", key, candidate.title)
-        self.logger.info(
-            'kind=script provider=notion Research Feed publication verified.',
-            extra={"details": {'candidate': candidate.id, 'page': page_id, 'url': url}},
+            url, outcome = self._verify(client, page_id, "Stable ID", key, preview)
+        detail = report_text(visual_details(recommendation.manuscript, outcome))
+        issues = not preview or (visuals and (visuals.warnings or visuals.illustration_failures))
+        log = self.logger.warning if issues else self.logger.info
+        log(
+            'kind=script provider=notion Research Feed 已发布《%s》。%s', candidate.title, detail,
+            extra={"details": {'candidate': candidate.id, 'page': page_id, 'url': report_text(url)}},
         )
-        return url
+        return EditionItem(title=candidate.title, url=url, detail=detail)
 
     def _card_properties(self, schema: dict, recommendation: Recommendation) -> dict:
         """Use only existing card fields and the material actually read for this article."""
@@ -284,32 +291,33 @@ class ResearchFeed:
         Returns:
             Complete Markdown body.
         """
-        response = client.pages.retrieve_markdown(page_id=page_id)
-        if response["truncated"] or response["unknown_block_ids"]:
-            raise ValueError(f"Incomplete Markdown for {page_id}")
-        body = response["markdown"]
-        return body
+        return page_markdown(client, page_id)
 
     def _verify(self, client: Client, page_id: str, property_name: str,
-                key: str, title: str) -> str:
-        """Confirm stable identity and the report marker after Notion normalization.
+                key: str, preview: Upload | None) -> tuple[str, str]:
+        """Confirm stable identity before adding a cover to the published article.
 
         Args:
             client: Operation-owned client.
             page_id: Created or recovered page.
             property_name: Stable-key column.
             key: Expected key.
-            title: Expected readable title.
+            preview: Selected and validated PNG, if available.
 
         Returns:
-            Verified page URL.
+            Verified page URL and cover outcome.
         """
         page = client.pages.retrieve(page_id=page_id)
         stored_key = "".join(part["plain_text"] for part in page["properties"][property_name]["rich_text"])
         if stored_key != key:
             raise ValueError(f"Research publication readback failed: {page_id}")
-        url = page["url"]
-        return url
+        try:
+            outcome = IllustratedArticle.fill_feed_cover(client, page, preview)
+        except Exception as error:
+            raise RuntimeError(
+                f"正文已发布 {report_text(page['url'])}。封面写入或读回未确认，请恢复任务（{type(error).__name__}）"
+            ) from error
+        return page["url"], outcome
 
     def _title_name(self, source: dict) -> str:
         """Find the title property by type.

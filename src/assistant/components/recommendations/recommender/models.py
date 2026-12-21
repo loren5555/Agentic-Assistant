@@ -66,6 +66,28 @@ class EditionItem(BaseModel):
     detail: str = ""
 
 
+def visual_details(manuscript: Manuscript, outcome: str) -> str:
+    """Distinguish the Writer's selection from the cover actually found by Publisher."""
+    visuals = getattr(manuscript, "feed_visuals", None)
+    if visuals is None:
+        figures = getattr(manuscript, "illustrations", [])
+        body = "、".join(f.id for f in figures) or "未记录"
+        return f"{outcome}。正文插图 · {body}。稿件未记录选图说明和制图次数。"
+    names = {"original": "原文图", "static": "自制静态图", "interactive": "自制交互图预览"}
+    source = names.get(visuals.cover_source, "未选定")
+    if visuals.cover_url:
+        source += f" {visuals.cover_url}"
+    elif visuals.cover_id:
+        source += f"（复用正文图 {visuals.cover_id}）"
+    elif visuals.cover_png:
+        source += "（独立封面）"
+    body = "； ".join(visuals.body_figures) or "无"
+    lines = [outcome, f"封面候选 · {source}", visuals.reason, f"正文插图 · {body}",
+             f"制图调用 {visuals.illustration_calls} 次，失败 {len(visuals.illustration_failures)} 次",
+             *visuals.illustration_failures, *visuals.warnings]
+    return "。 ".join(line.rstrip("。") for line in lines if line) + "。"
+
+
 class ColumnEditionReport(BaseModel):
     """Track editorial coverage independently of discovery provenance."""
 

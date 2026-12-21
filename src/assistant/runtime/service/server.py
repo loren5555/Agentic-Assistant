@@ -165,7 +165,7 @@ def create_app(application):
         return json_response(
             {
                 "id": workflow_id,
-                "steps": await DBOS.list_workflow_steps_async(workflow_id),
+                "steps": monitoring.document(await DBOS.list_workflow_steps_async(workflow_id)),
             }
         )
 

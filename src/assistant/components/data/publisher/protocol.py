@@ -7,12 +7,13 @@ from assistant.components.coordination.curator.models import RetainedArtifact
 from assistant.components.data.publisher.models import PublicationReceipt
 from assistant.components.execution.briefer.models import ReadingBrief, ReadingMaterial
 from assistant.components.data.publisher.models import BriefPublicationReceipt
+from assistant.components.recommendations.recommender.models import EditionItem
 
 
 class PublisherProtocol(Protocol):
     """Publish an accepted artifact without planning or changing review decisions."""
 
-    def publish_recommendation(self, recommendation, key: str) -> str:
+    def publish_recommendation(self, recommendation, key: str) -> EditionItem | str:
         """Publish a selected article through its destination adapter."""
         ...
 

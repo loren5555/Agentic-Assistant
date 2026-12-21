@@ -18,10 +18,30 @@ class Draft(BaseModel):
     illustration_requests: list[IllustrationRequest] = Field(default_factory=list, max_length=2, exclude_if=lambda v: not v)
 
 
+class FeedVisuals(BaseModel):
+    """Describe the verified cover, published body figures and tool outcomes.
+
+    Attributes:
+        cover_id: Reuse this body illustration's preview when present.
+        cover_png: Base64 PNG for an original figure or a standalone cover.
+    """
+
+    cover_png: str = ""
+    cover_id: str = ""
+    cover_source: Literal["original", "static", "interactive", ""] = ""
+    cover_url: str = ""
+    reason: str = ""
+    body_figures: list[str] = Field(default_factory=list)
+    illustration_calls: int = 0
+    illustration_failures: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
 class Manuscript(Draft):
     """Attach verified illustrations after the Writer reviews the rendered result."""
 
     illustrations: SkipJsonSchema[list[Illustration]] = Field(default_factory=list, exclude_if=lambda v: not v)
+    feed_visuals: SkipJsonSchema[FeedVisuals | None] = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class WritingRequest(BaseModel):

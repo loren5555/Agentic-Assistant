@@ -28,6 +28,13 @@ class _Draft(Draft):
     model_config = ConfigDict(extra="forbid")
 
 
+class _FeedDraft(_Draft):
+    """Let the Writer choose a verified preview independently of its placement."""
+
+    cover_marker: str = ""
+    cover_reason: str = ""
+
+
 class Writer:
     """Write one evidence-scoped manuscript in an isolated Codex invocation."""
 
@@ -64,6 +71,7 @@ class Writer:
             # Reserve one generation plus offline Firefox verification and startup.
             # Extra figures and revisions share the same overall deadline.
             options["tool_timeout_sec"] = settings.illustrator_timeout_seconds + 45
+            options["web_search"] = web_search
             timeout += options["tool_timeout_sec"]
             options["illustrator"] = settings.model_dump(include={
                 "executable", "illustrator_model", "illustrator_effort", "illustrator_timeout_seconds",
@@ -83,12 +91,20 @@ class Writer:
                         raise ValueError("Writer claimed full-text evidence outside the supplied reading scope")
                     result = assemble(draft, request, Path(directory))
 
-                _, process = await run_web_research(
-                    instructions + "\n\n" + request.model_dump_json(exclude={"allow_web_search"}), _Draft,
+                draft, process = await run_web_research(
+                    instructions + "\n\n" + request.model_dump_json(exclude={"allow_web_search"}),
+                    _FeedDraft if request.format == "feed" else _Draft,
                     executable=settings.executable, model=model, effort=effort,
                     timeout_seconds=timeout, enable_web_search=web_search, validate_result=validate,
                     **codex_tools(list(tools), options),
                 )
+                if isinstance(draft, _FeedDraft):
+                    from plugins.execution.writer.feed import finish_visuals, select_visuals
+
+                    visuals = select_visuals(result, draft.content, draft.cover_marker, draft.cover_reason, Path(directory))
+                    await finish_visuals(result, visuals, Path(directory), settings, "illustrate" in tools, started + timeout)
+                    for warning in visuals.illustration_failures + visuals.warnings:
+                        self.logger.warning("Feed artwork: title=%r %s", request.title, warning)
         except asyncio.CancelledError:
             self.logger.warning("Writing cancelled: title=%r elapsed=%.2fs.", request.title, monotonic() - started)
             raise

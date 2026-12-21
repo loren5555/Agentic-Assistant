@@ -980,7 +980,7 @@
         <mxCell id="33sep1" parent="33" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
           <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
         </mxCell>
-        <mxCell id="33body1" parent="33" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="publish(recommendation, key) : str&#10;find_existing(candidate) : str?&#10;read_active_interests()">
+        <mxCell id="33body1" parent="33" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="publish(…, key) : EditionItem | str&#10;find_existing(candidate) : str?&#10;read_active_interests()">
           <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
         </mxCell>
         <mxCell id="line95" parent="1" edge="1" style="exitX=1.0;exitY=0.5;entryX=0.0;entryY=0.5;rounded=0;edgeStyle=none;strokeWidth=1.5;strokeColor=#64748b;dashed=1;startArrow=none;startFill=1;endArrow=block;endFill=0;endSize=10;" source="00" target="10">
@@ -1048,7 +1048,7 @@
         <mxCell id="title" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=26;fontStyle=1;fontColor=#334155;fillColor=none;strokeColor=none;" value="04 Authoring">
           <mxGeometry as="geometry" x="40" y="18" width="500" height="36" />
         </mxCell>
-        <mxCell id="desc" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=15;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="Codex Writer selects original figures and commissions Illustrator through MCP. Publisher receives the finished manuscript with its verified illustrations.">
+        <mxCell id="desc" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=15;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="Codex Writer commissions static or interactive figures via MCP and reviews PNG previews. Publisher places selected figures and fills empty Feed covers.">
           <mxGeometry as="geometry" x="40" y="61" width="1440" height="24" />
         </mxCell>
         <mxCell id="key" parent="1" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=14;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="Selected members    /    … omits parameters    /    ? optional    /    [*] many">
@@ -1192,7 +1192,7 @@
         <mxCell id="11sep0" parent="11" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
           <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
         </mxCell>
-        <mxCell id="11body0" parent="11" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="MCP tools&#10;read_figures(…) · illustrate(…)">
+        <mxCell id="11body0" parent="11" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="MCP tools&#10;read_figures(…)&#10;illustrate(commission, attachments?, format?)">
           <mxGeometry as="geometry" x="12" y="53" width="291" height="61" />
         </mxCell>
         <mxCell id="11sep1" parent="11" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
@@ -1258,7 +1258,7 @@
         <mxCell id="12sep0" parent="12" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
           <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
         </mxCell>
-        <mxCell id="12body0" parent="12" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="id : FigureId&#10;html : RequiredText&#10;verification : RequiredText">
+        <mxCell id="12body0" parent="12" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="id : FigureId&#10;format : static | interactive&#10;preview_png : str&#10;html : str&#10;verification : RequiredText">
           <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
         </mxCell>
         <mxCell id="22" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
@@ -1303,7 +1303,7 @@
         <mxCell id="03sep1" parent="03" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
           <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
         </mxCell>
-        <mxCell id="03body1" parent="03" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="publish(recommendation, key) : str">
+        <mxCell id="03body1" parent="03" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="publish(…, key) : EditionItem | str">
           <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
         </mxCell>
         <mxCell id="13" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
@@ -1318,7 +1318,7 @@
         <mxCell id="13sep1" parent="13" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
           <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
         </mxCell>
-        <mxCell id="13body1" parent="13" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="publish(recommendation, key) : str">
+        <mxCell id="13body1" parent="13" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="publish(…, key) : EditionItem">
           <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
         </mxCell>
         <mxCell id="23" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">
@@ -1354,7 +1354,7 @@
         <mxCell id="33sep1" parent="33" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=12;fontStyle=0;fontColor=#334155;fillColor=#cbd5e1;strokeColor=none;" value="">
           <mxGeometry as="geometry" x="1" y="52" width="313" height="1" />
         </mxCell>
-        <mxCell id="33body1" parent="33" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="locate(…) : str?&#10;publish(…) : PublicationReceipt&#10;publish_source_brief(…)&#10;publish_recommendation(…) : str">
+        <mxCell id="33body1" parent="33" vertex="1" style="text;html=0;align=left;verticalAlign=middle;spacing=0;fontFamily=Arial;fontSize=13;fontStyle=0;fontColor=#334155;fillColor=none;strokeColor=none;" value="locate(…) : str?&#10;publish(…) : PublicationReceipt&#10;publish_source_brief(…)&#10;publish_recommendation(…) : EditionItem | str">
           <mxGeometry as="geometry" x="12" y="53" width="291" height="124" />
         </mxCell>
         <mxCell id="04" parent="1" vertex="1" style="rounded=0;fillColor=#ffffff;strokeColor=#94a3b8;container=1;collapsible=0;">

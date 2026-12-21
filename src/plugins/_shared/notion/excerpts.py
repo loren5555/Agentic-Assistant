@@ -11,7 +11,7 @@ _ATTACHMENT = re.compile(
     r"|\b(?:attachment:|data:(?=[a-z]+/|;base64,|,)|file://)[^\s<>\]\)\"']+",
     re.IGNORECASE,
 )
-_WEB_URL = re.compile(r"\bhttps?://(?:\[[^\]\s]+\])?[^\s<>\[\]{}\"'`]+", re.IGNORECASE)
+_WEB_URL = re.compile(r"https?://(?:\[[^\]\s]+\])?[^\s<>\[\]{}\"'`。，；]+", re.IGNORECASE)
 _SIGNED_QUERY_KEYS = {"awsaccesskeyid", "googleaccessid", "key-pair-id", "policy", "sig", "signature"}
 
 
@@ -49,3 +49,21 @@ def prompt_data(value: object) -> object:
         value = _ATTACHMENT.sub("[附件已省略]", value)
         return redact_text(_WEB_URL.sub(_safe_url, value))
     return value
+
+
+def report_text(text: str) -> str:
+    """Preserve public source links and captions, omitting expiring links and embedded media."""
+    if "data:" in text.lower() or "iVBORw0KGgo" in text:
+        text = re.sub(r"(?:data:image/[^,\s]+,|iVBORw0KGgo)[A-Za-z0-9+/=]+", "[图片已省略]", text, flags=re.I)
+    return _WEB_URL.sub(_safe_url, text) if "://" in text else text
+
+
+def report_data(value):
+    """Keep full media only in recovery checkpoints, outside human-readable reports."""
+    if isinstance(value, dict):
+        return {key: report_data(item) for key, item in value.items()
+                if key not in {"preview_png", "cover_png"}
+                and not (key == "html" and "verification" in value)}
+    if isinstance(value, list):
+        return [report_data(item) for item in value]
+    return report_text(value) if isinstance(value, str) else value

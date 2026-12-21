@@ -368,10 +368,15 @@ class Workbench(WorkbenchProtocol):
                 content += "\n\nReading properties:\n\n" + artifact.reading.model_dump_json(indent=2)
         # Keep review text independent of expiring file URLs.
         manuscript = getattr(result, "manuscript", None)
-        if getattr(manuscript, "illustrations", []) or any(getattr(a, "illustrations", []) for a in result.artifacts):
-            captions = {plan.id: f"（交互图将在归档后显示）{plan.purpose}"
-                        for plan in getattr(manuscript, "illustration_requests", [])}
-            content = PLACEHOLDER.sub(lambda m: captions.get(m[1], "（交互图将在归档后显示）"), content)
+        figures = [figure for article in [manuscript, *result.artifacts]
+                   for figure in getattr(article, "illustrations", [])]
+        if figures:
+            purposes = {plan.id: plan.purpose for plan in getattr(manuscript, "illustration_requests", [])}
+            captions = {}
+            for figure in figures:
+                label = "静态图" if getattr(figure, "format", "interactive") == "static" else "交互图"
+                captions[figure.id] = f"（{label}将在归档后显示）{purposes.get(figure.id, '')}"
+            content = PLACEHOLDER.sub(lambda m: captions.get(m[1], "（插图将在归档后显示）"), content)
         with Client(auth=self.settings.token) as client:
             self._prepend(client, item.page_id, content)
             # The code and lifecycle state are one property update, after the

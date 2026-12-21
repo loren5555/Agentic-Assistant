@@ -5,6 +5,7 @@ import binascii
 import pickletools
 
 from pydantic import BaseModel
+from plugins._shared.notion.excerpts import report_data
 from assistant.components.recommendations.recommender.models import (
     CATEGORIES,
     RecommendationRun,
@@ -40,9 +41,6 @@ def result_document(output):
     Args:
         output: Workflow report or collection of verified destination links.
     """
-    document = (
-        output.model_dump(mode="json") if isinstance(output, BaseModel) else output
-    )
     if isinstance(output, RecommendationRun):
         # Detailed provider events remain in the durable/local report, while the
         # command output stays focused on recommendations and source limitations.
@@ -64,4 +62,6 @@ def result_document(output):
             publication_counts=counts,
             short_term_interest_changes=[],
         )
-    return document
+    else:
+        document = output.model_dump(mode="json") if isinstance(output, BaseModel) else output
+    return report_data(document)

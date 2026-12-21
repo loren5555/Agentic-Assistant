@@ -44,7 +44,7 @@ def assemble(draft: Draft, request: WritingRequest, directory: Path) -> Manuscri
         raise ValueError("Figure markers belong only in the manuscript body")
     ids = _MARKER.findall(draft.content)
     if len(ids) > 2 or len(set(ids)) != len(ids):
-        raise ValueError("Use at most two unique interactive figure markers")
+        raise ValueError("Use at most two unique illustration markers")
     if not can_illustrate(request) and _FIGURE_PREFIX.search(draft.content):
         raise ValueError("Only complete articles can commission figures")
     content = resolve_figures(draft.content, directory, existing_manuscript=request.existing_manuscript)

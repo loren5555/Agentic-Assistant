@@ -75,6 +75,7 @@ async def run_web_research[T: BaseModel](
     mcp_servers: dict[str, dict] | None = None,
     extra_environment: dict[str, str] | None = None,
     enable_web_search: bool = True,
+    images: tuple[bytes, ...] = (),
     validate_result: Callable[[T], None] | None = None,
 ) -> tuple[T, ExecutionProcess]:
     """Run one isolated research turn and validate its result file.
@@ -86,6 +87,7 @@ async def run_web_research[T: BaseModel](
         model: Explicit model, or the CLI default.
         effort: Explicit reasoning effort, or the model default.
         timeout_seconds: Deadline including tool use and final output.
+        images: Validated PNG references for this invocation only.
         validate_result: Check task-specific evidence before reporting invocation success.
 
     Returns:
@@ -116,6 +118,10 @@ async def run_web_research[T: BaseModel](
             command.extend(["--model", model])
         if effort:
             command.extend(["-c", f"model_reasoning_effort={json.dumps(effort)}"])
+        for index, image in enumerate(images):
+            path = workspace / f"reference-{index}.png"
+            path.write_bytes(image)
+            command.extend(["--image", str(path)])
         for name, options in (mcp_servers or {}).items():
             for key, value in options.items():
                 encoded = str(value).lower() if isinstance(value, bool) else json.dumps(value)

@@ -3,15 +3,6 @@
 from assistant.runtime.web_search import source_links
 
 
-def _mcp_result(result):
-    """Keep source text and structured findings without inline binary previews."""
-    if not isinstance(result, dict) or not isinstance(result.get("content"), list):
-        return result
-    content = [part for part in result["content"]
-               if not isinstance(part, dict) or part.get("type") not in {"image", "audio"}]
-    return {**result, "content": content}
-
-
 def cli_started(trace, *, prompt, model, schema=None, tool_configuration=None):
     """Save what the application gave the CLI; provider-side instructions are opaque."""
     trace.detail.update(input=trace.bounded(prompt), output_schema=trace.bounded(schema),
@@ -80,10 +71,7 @@ def cli_events(trace, process):
             ):
                 for alias in aliases:
                     if alias in item and item[alias] is not None:
-                        value = item[alias]
-                        if item_type == "mcp_tool_call" and alias == "result":
-                            value = _mcp_result(value)
-                        observed[field] = trace.bounded(value)
+                        observed[field] = trace.bounded(item[alias])
                         break
             if item_type == "mcp_tool_call":
                 result = item.get("result")
