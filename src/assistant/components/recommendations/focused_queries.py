@@ -88,6 +88,18 @@ def _copied_lines(notes: tuple[str, ...]) -> set[str]:
     return copied
 
 
+def _copied_project_text(context: FocusedIdeaContext, text: str) -> bool:
+    """Keep even short linked card excerpts out of public keywords and Writer briefs."""
+    output = unicodedata.normalize("NFKC", text).casefold()
+    for field, value in context.research_fields.items():
+        if field.startswith("project "):
+            for line in value.splitlines():
+                private = unicodedata.normalize("NFKC", " ".join(line.split())).casefold().strip("。！？.!? ")
+                if private and private in output:
+                    return True
+    return False
+
+
 def focused_queries(
     context: FocusedIdeaContext, generated: list[FocusedSearchGroup],
 ) -> list[tuple[str, ...]]:
@@ -103,7 +115,7 @@ def focused_queries(
     ]
     queries: dict[tuple[str, ...], tuple[str, ...]] = {}
     seed = public_search_phrase(context.public_topic)
-    if seed and seed not in copied_lines and not _PROSE.search(seed):
+    if seed and seed not in copied_lines and not _PROSE.search(seed) and not _copied_project_text(context, seed):
         key = query_key((seed,))
         if not blocked.intersection(key) and not any(phrase.issubset(key) for phrase in private_phrases):
             queries[key] = (seed,)
@@ -111,6 +123,7 @@ def focused_queries(
         phrases = public_search_group(group.terms)
         key = query_key(phrases)
         if (not phrases or blocked.intersection(key) or any(phrase.issubset(key) for phrase in private_phrases)
+                or _copied_project_text(context, " ".join(phrases))
                 or any(phrase in copied_lines or _PROSE.search(phrase) for phrase in phrases)
                 or any(_IDENTIFIER.search(term) for term in group.terms)):
             continue
@@ -120,3 +133,24 @@ def focused_queries(
         if len(queries) == MAX_FOCUSED_QUERIES:
             break
     return list(queries.values())
+
+
+def public_assessment(context: FocusedIdeaContext, reason: str, anchor: str) -> bool:
+    """Keep private names, research quotations and identifiers out of the Writer brief."""
+    text = unicodedata.normalize("NFKC", reason).casefold()
+    if (not text or _copied_project_text(context, text) or re.search(r"https?://|@|[0-9a-f-]{32,}", text)
+            or (context.idea.page_id and context.idea.page_id.casefold() in text)):
+        return False
+    record = (context.idea.title, context.notes, *context.research_fields.values())
+    private = " ".join(unicodedata.normalize("NFKC", " ".join(record)).casefold().split())
+    measurements = re.compile(r"(?<![\d.])(?:\d+\.\d+%?|\d+%|\d{3,})(?![\d.])")
+    if set(measurements.findall(text)) & set(measurements.findall(private)):
+        return False
+    for word in _private_words(context):
+        if (_CJK.search(word) and word in text) or re.search(rf"(?<![a-z]){re.escape(word)}(?![a-z])", text):
+            return False
+    for value in (context.idea.title, anchor, *_copied_lines(record)):
+        phrase = unicodedata.normalize("NFKC", value).casefold().strip()
+        if len(phrase) >= 8 and phrase in text:
+            return False
+    return True

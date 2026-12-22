@@ -4,6 +4,26 @@ from pathlib import Path
 import argparse
 from uuid import UUID
 
+RECOMMENDATION_SCOPE = """Scope:
+  Research Feed aims for about 10 articles per day across four columns by default.
+  The shared budget covers 15 candidate reads. Strong articles from the last
+  round can bring the edition to 12. One extra search can cover missing columns
+  or replenish an exhausted Pool when the edition is short.
+  Focused Research Feed separately aims for about 5 articles across watched Ideas.
+  Both editions can publish fewer articles or none when evidence is insufficient.
+
+Collector defaults:
+  Exploration uses interests and breadth-by-age coverage. Tracking runs separately
+  per watched Idea. In one session Codex interprets de-identified research
+  excerpts, search history and an optional public topic, then chooses queries.
+  Both use Web, arXiv and optional AMiner rec5. Paid investigation requires
+  Workbench approval.
+  Light follows changes (medium effort, 6 queries). Deep refreshes the plan
+  (high effort, 20 queries). Each Codex search session, including a refill,
+  has 600 seconds. Web and MCP share the query budget. Only MCP calls have
+  a hard host-side counter.
+"""
+
 JOB_HELP = {
     "brainstorm-material": {
         "help": "Explore research leads from a new paper, knowledge note or Idea log.",
@@ -123,17 +143,15 @@ Example:
   python -m assistant run process-workbench""",
     },
     "recommend-papers": {
-        "help": "Refresh Discovery Pool and publish a small research newspaper edition.",
+        "help": "Explore research interests and track watched Ideas for both Feeds.",
         "description": (
-            "Read newspaper topics, refresh discoveries, shortlist cached candidates and evaluate\n"
-            "relevance. Recommendations publish directly to Research Feed, outside Workbench."
+            "Collect independently for Research Feed and watched Ideas. Evaluate\n"
+            "primary evidence before writing articles for the two Feeds."
         ),
-        "epilog": """Scope:
-  Discovery Pool targets 100 recent finds. The default edition aims for five items
-  and publishes at most ten, subject to quality and per-column limits.
+        "epilog": RECOMMENDATION_SCOPE + """  Discovery Pool targets 100 recent finds.
   The four columns cover foundations and techniques, current research questions,
-  credible recent work, and noteworthy public events. The edition tries each column
-  first and runs one focused collection pass for any uncovered columns as needed.
+  credible recent work, and noteworthy public events. Research Feed prioritizes
+  one qualified article per column and respects per-column limits.
   Exploration targets 40/30/20/10 across core/broader/neighboring/cross-disciplinary.
   Mainline Deep Read requires substantive original evidence that addresses a current
   question. Frontier Radar requires a recent, verified original date. Exceptional
@@ -144,9 +162,9 @@ Example:
   Optional likes personalize future editions automatically.
   Only an explicit Follow Up request enters process-signals and the proposal path.
   Normal runs select deep mode on runtime.recommendations.collector.deep_weekday
-  (Monday=0, Sunday=6), otherwise light. Deep runs reuse a weekly Collector result.
+  (Monday=0, Sunday=6), otherwise light. Deep batches can be reused within an ISO week.
   The daily edition is shared by both modes. No seven-day global discovery cutoff.
-  Same-day retries reuse their durable report; new editions read current Notion recommendation directions.
+  A changed watch can trigger fresh tracking without reopening a published edition.
 
 Examples:
   python -m assistant run recommend-papers
@@ -159,12 +177,13 @@ for mode in ("deep", "light"):
     JOB_HELP[f"recommend-papers-{mode}"] = {
         "help": f"Collect research in {mode} mode, then publish today's edition.",
         "description": (
-            "Deep: weekly Codex acquisition with web/arXiv tools and reusable queries.\n"
-            "Light: arXiv/optional AMiner and bounded public web searches across the four columns.\n"
-            "Both modes await acquisition before the same quality-gated daily edition."
+            "Deep prepares reusable queries for each research scope.\n"
+            "Light checks the latest changes using available plans and known material.\n"
+            "Both modes support the broad edition and independent watched-Idea searches."
         ),
-        "epilog": """Cadence and durability:
-  Deep collection is checkpointed once per ISO week; light collection once per day.
+        "epilog": RECOMMENDATION_SCOPE + """
+Cadence and durability:
+  Reuse deep batches by ISO week and light batches by day for unchanged watches.
   Both modes share the daily edition identity. Repeated submissions reuse progress.
   Distribution targets combine breadth and paper age over the last 90 days.
   Source failures are reported; existing Pool candidates remain eligible.
@@ -325,7 +344,7 @@ Use serve for recurring schedules, or resume WORKFLOW_ID to recover a failed run
     schedules:
       propose-tasks: "0 0 7 * * *"
       process-workbench: "0 */15 * * * *"
-      recommend-papers-deep: "0 0 7 * * 0"
+      recommend-papers-deep: "0 30 6 * * 0"
       recommend-papers-light: "0 0 7 * * 1-6"
 
   Use six cron fields: second minute hour day-of-month month day-of-week.

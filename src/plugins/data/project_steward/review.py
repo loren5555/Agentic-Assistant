@@ -9,6 +9,7 @@ from plugins._shared.notion.client import Client
 from plugins._shared.notion.excerpts import prompt_data
 from plugins.coordination.brainstorm.notion import ACTIVE_STATES, is_active
 
+from .cards import CARD_FIELDS
 from .context import excerpt
 from .links import durable_markdown, markdown_references, uuid
 
@@ -29,9 +30,18 @@ def _eligible(page: dict, kind: str) -> bool:
     return True
 
 
+def _review_metadata(page: dict, kind: str) -> tuple[str, dict[str, str]]:
+    """Keep the Gallery projection out of evidence and review identities."""
+    title, fields = metadata(page)
+    if kind == "project":
+        for field in CARD_FIELDS:
+            fields.pop(field, None)
+    return title, fields
+
+
 def _note(client: Client, kind: str, page: dict) -> ReviewSource:
     """Read one page, retaining review status separately from any generated report."""
-    title, fields = metadata(page)
+    title, fields = _review_metadata(page, kind)
     if kind == "workbench":
         lifecycle = ("Status", "Human Review", "Result Review", "Source Kind", "Source", "Human Instruction", "Result Feedback")
         fields = {key: fields[key] for key in lifecycle if key in fields}
@@ -105,7 +115,7 @@ class ReviewLibrary:
             evidence, truncated = self._history(client, seed)
 
         # A Project's own appended review must not recursively trigger another review.
-        identity = [kind, page_id, seed.revision if kind == "idea" else metadata(page),
+        identity = [kind, page_id, seed.revision if kind == "idea" else _review_metadata(page, kind),
                     sorted((note.collection, note.page_id, note.revision) for note in evidence)]
         key = sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         return ProjectEvent(

@@ -3,9 +3,11 @@
 import asyncio
 from datetime import date, timedelta
 
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from assistant.components.recommendations.collector.models import SearchDirection
+from assistant.components.recommendations.tracking_context import TrackingFilter
 from plugins.recommendations.collector.common import public_query
 from plugins.recommendations.sources.aminer import recommend
 from plugins.recommendations.sources.arxiv import ArxivSource
@@ -17,6 +19,7 @@ def register_tools(server, tools, options):
     remaining = int(options.get("max_queries", 6))
     day = options.get("day") or date.today().isoformat()
     frontier_days = int(options.get("frontier_days", 90))
+    guard = TrackingFilter(options["privacy_filter"]) if "privacy_filter" in options else None
     lock = asyncio.Lock()
     read_only = ToolAnnotations(read_only_hint=True, destructive_hint=False)
 
@@ -25,13 +28,16 @@ def register_tools(server, tools, options):
         nonlocal remaining
         async with lock:
             if remaining <= 0:
-                raise ValueError("Source tool budget exhausted; finish using existing evidence")
+                raise ToolError("Source tool budget exhausted; finish using existing evidence")
             remaining -= 1
 
     def direction_for(query, breadth, age):
+        """Validate public terms before accessing a scholarly endpoint."""
+        if guard and not guard.allows(query):
+            raise ToolError("Use different public scholarly terms")
         query = public_query(query, source.settings.max_keywords)
-        if not query:
-            raise ValueError("Provide a short public technical query")
+        if not query or (guard and not guard.allows(query)):
+            raise ToolError("Provide a short public technical query")
         return SearchDirection(query=query, breadth=breadth, age=age)
 
     if "search_arxiv" in tools:
@@ -47,7 +53,9 @@ def register_tools(server, tools, options):
             await reserve()
             direction = direction_for(query, breadth, age)
             since = (date.fromisoformat(day) - timedelta(days=frontier_days - 1)).isoformat() if newest_first else None
-            candidates, notes = await source.search(direction, day, 20, since=since, newest_first=newest_first)
+            candidates, notes = await source.search(
+                direction, day, 20, since=since, newest_first=newest_first, log_query=guard is None,
+            )
             return {"candidates": [c.model_dump() for c in candidates], "limitations": notes}
 
     if "recommend_aminer" in tools and options.get("aminer_api_key"):
@@ -64,10 +72,10 @@ def register_tools(server, tools, options):
             direction = direction_for(query, breadth, "year")
             topic = " ".join(source.query_terms(direction.query))
             if topic in requested:
-                raise ValueError("AMiner topic already requested in this session")
+                raise ToolError("AMiner topic already requested in this session")
             requested.add(topic)
             candidates = await recommend(direction.model_copy(update={"query": topic}), 10,
-                                         api_key=options["aminer_api_key"])
+                                         api_key=options["aminer_api_key"], topics=(topic,) if guard else None)
             return {
                 "candidates": [c.model_dump() for c in candidates],
                 "limitations": ["AMiner recommendations do not establish an exact original date."],

@@ -1,13 +1,13 @@
 """Checkpoint acquisition inputs, source work and reusable search directions.
 
 Interests, rolling publication coverage and available Pool stock enter a bounded
-Collector request. Weekly directions are retained locally for six cheap daily scans.
+Collector request. Deep directions remain available for subsequent light scans.
 Source failures stay visible; the editorial workflow may still use existing stock.
 """
 
 import json
-from shlex import join as join_query
 from collections import Counter
+from threading import Lock
 
 from dbos import DBOS
 from assistant.components.recommendations.categories import CATEGORIES
@@ -21,9 +21,12 @@ from assistant.components.recommendations.collector.policy import (
     age_bucket,
 )
 from assistant.components.recommendations.discovery.models import ColumnCollectionReport, DiscoveryResult
-from assistant.components.recommendations.focused_queries import focused_queries
 from logger import trace_call
 from plugins._shared.chatgpt import ChatGPTAuthError
+
+
+# Light and deep DBOS steps can finish concurrently in the same service.
+_history_lock = Lock()
 
 
 @DBOS.step(name="ResearchWorkflows.collection_brief")
@@ -40,7 +43,7 @@ def collection_brief(self, day, mode, interests, columns=None):
         self.settings.exploration,
         self.settings.ages,
         counts,
-        self.settings.selected_count,
+        self.settings.minimum_count,
     )
     stock = Counter(
         (entry.candidate.breadth, age_bucket(entry.candidate.published_date, day))
@@ -49,25 +52,9 @@ def collection_brief(self, day, mode, interests, columns=None):
     for cell in cells:
         cell.available = stock[(cell.breadth, cell.age)]
     plan_path = self.directory / "collector-directions.json"
-    directions = (
-        [
-            SearchDirection.model_validate(item)
-            for item in json.loads(plan_path.read_text())["directions"]
-        ]
-        if plan_path.exists()
-        else []
-    )
+    plan = json.loads(plan_path.read_text()) if plan_path.exists() else {}
+    directions = [SearchDirection.model_validate(item) for item in plan.get("directions", [])]
     requested_columns = list(CATEGORIES) if columns is None else list(dict.fromkeys(columns))
-    active_topics = []
-    focus_note = ""
-    if "Mainline Deep Read" in requested_columns:
-        try:
-            ideas = getattr(self.services, "focused_ideas", None)
-            if ideas is not None:
-                active_topics = ideas.list_public_topics()
-        except Exception as error:
-            focus_note = f"Could not read public topics for watched Ideas ({type(error).__name__}); using recommendation interests."
-            self.logger.warning(focus_note)
     self.logger.info(
         "Collection brief ready: pool=%d coverage_cells=%d saved_directions=%d.",
         len(entries),
@@ -81,12 +68,13 @@ def collection_brief(self, day, mode, interests, columns=None):
         coverage=cells,
         pool=[entry.candidate for entry in entries[: policy.context_pool_size]],
         directions=directions,
-        max_queries=policy.max_queries,
+        recent_queries=plan.get("recent_queries", []),
+        recent_day=plan.get("recent_day", ""),
+        recent_counts=plan.get("recent_counts", {}),
+        max_queries=policy.query_budget(mode),
         max_candidates=policy.max_candidates,
         columns=requested_columns,
         targeted=columns is not None,
-        active_topics=active_topics,
-        focus_note=focus_note,
         frontier_days=policy.frontier_days,
     )
 
@@ -97,9 +85,6 @@ async def collect(self, request: CollectionRequest) -> CollectionResult:
     """Checkpoint the whole acquisition, including Codex telemetry and source limits."""
     self.logger.info("Research collection started: mode=%s.", request.mode)
     try:
-        if ("Mainline Deep Read" in getattr(request, "columns", CATEGORIES)
-                and not getattr(request, "active_topics", [])):
-            request = await prepare_active_focus(self, request)
         result = await self.services.collector(request.mode).collect(request)
     except ChatGPTAuthError:
         raise
@@ -110,14 +95,14 @@ async def collect(self, request: CollectionRequest) -> CollectionResult:
         self.logger.exception("Targeted collection failed; retaining the current edition candidates.")
         failures = {"collector": detail}
         result = CollectionResult(
-            mode=request.mode, directions=[], failures=failures,
+            mode=request.mode, purpose=getattr(request, "purpose", "exploration"),
+            directions=[], failures=failures,
             discovery=DiscoveryResult(
                 candidates=[], notes=[detail], source_failures=failures,
                 process=getattr(error, "process", None),
                 column_reports={column: ColumnCollectionReport(failures=[detail]) for column in request.columns},
             ),
         )
-    result.discovery.active_topics = list(getattr(request, "active_topics", []))
     self.logger.info(
         "Research collection completed: mode=%s candidates=%d failures=%d.",
         request.mode,
@@ -125,37 +110,6 @@ async def collect(self, request: CollectionRequest) -> CollectionResult:
         len(result.failures),
     )
     return result
-
-
-async def prepare_active_focus(self, request: CollectionRequest) -> CollectionRequest:
-    """Reuse focused planning and give public sources only the vetted search terms."""
-    note = getattr(request, "focus_note", "")
-    topics = []
-    try:
-        ideas = getattr(self.services, "focused_ideas", None)
-        contexts, incomplete = ideas.list_watched_ideas() if ideas is not None else ([], False)
-        for context in contexts:
-            try:
-                plan = await self.services.recommender.plan_focused_search(context)
-                topics = [join_query(group) for group in focused_queries(context, plan.groups)]
-            except ChatGPTAuthError:
-                raise
-            except Exception as error:
-                incomplete = True
-                self.logger.warning("Mainline focused planning failed (%s).", type(error).__name__)
-                continue
-            if topics:
-                note = "Using public search terms derived from an active watched Idea."
-                break
-        if not topics and not note:
-            note = ("Active watch context or focus planning was incomplete; using recommendation interests."
-                    if incomplete else "No public terms available for an active watch; using recommendation interests.")
-    except ChatGPTAuthError:
-        raise
-    except Exception as error:
-        note = f"Active watch focus was unavailable ({type(error).__name__}); using recommendation interests."
-        self.logger.warning(note)
-    return request.model_copy(update={"active_topics": topics, "focus_note": note})
 
 
 @DBOS.step(name="ResearchWorkflows.pool_catalog")
@@ -169,7 +123,7 @@ async def prepare_candidate(self, candidate, catalog):
     """Checkpoint one Chinese display entry independently of its siblings."""
     self.logger.info("Preparing Pool candidate: %s.", candidate.title)
     try:
-        translated = await self.services.recommender.translate_pool([candidate], catalog)
+        translated = await self.services.pool_editor.translate_pool([candidate], catalog)
         if len(translated.items) != 1 or translated.items[0].id != candidate.id:
             raise ValueError("Pool translation returned an unexpected candidate identity")
         display = translated.items[0]
@@ -221,22 +175,32 @@ async def prepare_pool_display(self, result: CollectionResult) -> CollectionResu
 @DBOS.step(name="ResearchWorkflows.save_directions")
 @trace_call("step", "save_collection_directions")
 def save_directions(self, result: CollectionResult, day: str) -> None:
-    """Save weekly reusable queries atomically; daily refresh does not replace them."""
-    if result.mode != "deep" or not result.directions:
+    """Keep reusable exploration directions across subsequent light refreshes."""
+    if getattr(result, "purpose", "exploration") != "exploration":
+        return
+    refresh_plan = result.mode == "deep" and bool(result.directions)
+    reports = getattr(result.discovery, "column_reports", {})
+    queries = list(dict.fromkeys(
+        query.partition(": ")[2] for report in reports.values()
+        for query in report.queries if ": " in query
+    ))[:20]
+    if not refresh_plan and not queries:
         return
     self.directory.mkdir(parents=True, exist_ok=True)
     path = self.directory / "collector-directions.json"
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(
-        json.dumps(
-            {"day": day, "directions": [d.model_dump() for d in result.directions]},
-            ensure_ascii=False,
-            indent=2,
-        )
-    )
-    temporary.replace(path)
+    with _history_lock:
+        plan = json.loads(path.read_text()) if path.exists() else {"directions": []}
+        if refresh_plan and day >= plan.get("day", ""):
+            plan.update(day=day, directions=[d.model_dump() for d in result.directions])
+        if queries and day >= plan.get("recent_day", ""):
+            counts = {column: report.found for column, report in reports.items() if report.queries}
+            plan.update(recent_day=day, recent_queries=queries, recent_counts=counts)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(plan, ensure_ascii=False, indent=2))
+        temporary.replace(path)
     self.logger.info(
-        "Weekly search directions saved: directions=%d.", len(result.directions)
+        "Exploration history saved: directions=%d recent_queries=%d.",
+        len(plan["directions"]), len(plan.get("recent_queries", [])),
     )
 
 

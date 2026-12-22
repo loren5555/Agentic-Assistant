@@ -14,15 +14,11 @@ from assistant.components.recommendations.evidence_reader.models import PaperEvi
 from assistant.components.recommendations.focused import (
     FocusedAssessment, FocusedIdeaAssessment, FocusedIdeaContext, FocusedSearchPlan,
 )
-from assistant.components.recommendations.recommender.models import RecommendationAssessment, PoolTranslations
+from assistant.components.recommendations.recommender.models import RecommendationAssessment
 
 
 class RecommenderProtocol(Protocol):
     """Assess evidence without publishing or modifying interests."""
-
-    async def translate_pool(self, candidates: list[PaperCandidate], catalog: list[dict] | None = None) -> PoolTranslations:
-        """Prepare Chinese display text while preserving original bibliographic data."""
-        ...
 
     async def rank(self, candidates: list[PaperCandidate], interests: list[ResearchInterest]) -> list[str]:
         """Rank pool metadata before selective source reading."""

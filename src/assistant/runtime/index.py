@@ -6,7 +6,9 @@ import json
 from contextlib import closing
 from datetime import date, timedelta
 
+from assistant.components.execution.writer.models import Manuscript
 from assistant.components.recommendations.focused import FocusedEdition, MAX_FOCUSED_PAPERS
+from assistant.components.recommendations.tracking import TrackingHistory
 
 
 class WorkIndex:
@@ -37,10 +39,34 @@ class WorkIndex:
                                "identity TEXT PRIMARY KEY, breadth TEXT, age TEXT, day TEXT)")
             connection.execute("CREATE TABLE IF NOT EXISTS focused_editions ("
                                "day TEXT PRIMARY KEY, edition TEXT NOT NULL)")
+            connection.execute("CREATE TABLE IF NOT EXISTS tracking_history ("
+                               "idea_key TEXT PRIMARY KEY, history TEXT NOT NULL)")
+            connection.execute("CREATE TABLE IF NOT EXISTS focused_articles ("
+                               "article_id TEXT PRIMARY KEY, manuscript TEXT NOT NULL)")
             connection.execute("CREATE TABLE IF NOT EXISTS focused_paper_keys ("
                                "identity TEXT PRIMARY KEY, day TEXT NOT NULL)")
             connection.execute("CREATE TABLE IF NOT EXISTS focused_feed_receipts ("
                                "data_source_id TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (data_source_id, day))")
+
+    @staticmethod
+    def _tracking_history(db, idea_key: str) -> TrackingHistory:
+        """Load a watch from the caller's read or write transaction."""
+        row = db.execute("SELECT history FROM tracking_history WHERE idea_key=?", (idea_key,)).fetchone()
+        return TrackingHistory.model_validate_json(row[0]) if row else TrackingHistory()
+
+    def tracking_history(self, idea_key: str) -> TrackingHistory:
+        """Read one watch's history without passing private identifiers to collectors."""
+        with closing(sqlite3.connect(self.path)) as db:
+            return self._tracking_history(db, idea_key)
+
+    def save_tracking_history(self, idea_key, day, fingerprint, result, limit) -> TrackingHistory:
+        """Merge concurrent scans for a watch without discarding the other intensity."""
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            history = self._tracking_history(db, idea_key)
+            history.remember(day, fingerprint, result, limit)
+            db.execute("INSERT OR REPLACE INTO tracking_history VALUES (?, ?)", (idea_key, history.model_dump_json()))
+        return history
 
     def focused_edition(self, day: str | None = None) -> FocusedEdition | None:
         """Read one edition, defaulting to the latest saved date."""
@@ -51,6 +77,18 @@ class WorkIndex:
                 row = db.execute("SELECT edition FROM focused_editions WHERE day=?", (day,)).fetchone()
         return FocusedEdition.model_validate_json(row[0]) if row is not None else None
 
+    def focused_article(self, article_id: str) -> Manuscript | None:
+        """Load one private article independently of the public edition listing."""
+        with closing(sqlite3.connect(self.path)) as db:
+            row = db.execute("SELECT manuscript FROM focused_articles WHERE article_id=?", (article_id,)).fetchone()
+        return Manuscript.model_validate_json(row[0]) if row else None
+
+    def save_focused_article(self, article_id: str, manuscript: Manuscript) -> None:
+        """Keep the first completed draft when a Writer step is replayed."""
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("INSERT OR IGNORE INTO focused_articles VALUES (?, ?)",
+                       (article_id, manuscript.model_dump_json()))
+
     def pending_focused_editions(self, data_source_id: str) -> list[FocusedEdition]:
         """Read saved editions with papers that still need to reach this archive."""
         with closing(sqlite3.connect(self.path)) as db:
@@ -58,7 +96,8 @@ class WorkIndex:
                 "SELECT edition FROM focused_editions AS saved "
                 "WHERE NOT EXISTS (SELECT 1 FROM focused_feed_receipts "
                 "WHERE data_source_id=? AND day=saved.day) "
-                "AND json_array_length(edition, '$.papers') > 0 ORDER BY day DESC",
+                "AND EXISTS (SELECT 1 FROM json_each(edition, '$.papers') "
+                "WHERE json_extract(value, '$.article_id') != '') ORDER BY day DESC",
                 (data_source_id,),
             ).fetchall()
         return [FocusedEdition.model_validate_json(row[0]) for row in rows]
@@ -92,6 +131,11 @@ class WorkIndex:
             for paper in edition.papers:
                 if self._focused_seen(db, paper.keys):
                     continue
+                article_id = getattr(paper, "article_id", "")
+                if article_id and not db.execute(
+                    "SELECT 1 FROM focused_articles WHERE article_id=?", (article_id,)
+                ).fetchone():
+                    raise ValueError("Missing focused manuscript")
                 db.executemany("INSERT INTO focused_paper_keys VALUES (?, ?)",
                                [(key, edition.day) for key in paper.keys])
                 delivered.append(paper)

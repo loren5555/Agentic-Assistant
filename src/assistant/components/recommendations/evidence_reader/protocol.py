@@ -16,11 +16,14 @@ from assistant.components.recommendations.evidence_reader.models import PaperEvi
 class EvidenceReaderProtocol(Protocol):
     """Retrieve primary material independently from recommendation decisions."""
 
-    async def read(self, candidate: PaperCandidate, *, for_writing: bool = False) -> PaperEvidence:
+    async def read(self, candidate: PaperCandidate, *, for_writing: bool = False,
+                   focused: bool = False) -> PaperEvidence:
         """Read available primary text.
 
         Args:
             candidate: Source to retrieve.
+            for_writing: Prepare source notes for a standalone article.
+            focused: Require the original passage and its location for a watched Idea.
 
         Returns:
             Actual retrieved content and completeness information.

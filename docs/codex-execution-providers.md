@@ -19,6 +19,8 @@ codex:
   paper_writer_effort: high
   writer_timeout_seconds: 300
   writer_web_search: true
+  illustrator_timeout_seconds: 600
+  illustration_budget_seconds: 3600
   planner_model: gpt-6.2-astra
   planner_effort: high
   planner_timeout_seconds: 300
@@ -46,6 +48,12 @@ optional MCP tools. `read_figures` needs permission to consult public sources.
 It looks up the original figure and caption on arXiv and checks the image.
 For a verified SVG, Firefox attempts to render a PNG offline with scripts disabled.
 If rendering fails, the article can still cite the original figure.
+A Focused Feed commission disables general web search and can explicitly
+authorize figure retrieval for the verified paper through
+`WritingRequest.figure_sources`. The tool checks the arXiv identifier and
+version before downloading. Other papers, arbitrary URLs and public searches
+by Illustrator remain unavailable. The global `writer_web_search: false`
+switch and the tool selection still take precedence.
 
 `illustrate(commission, attachments=None, format="auto")` asks Codex Illustrator
 to draw a figure. The commission explains what the reader should understand.
@@ -54,10 +62,18 @@ comparison or `interactive` when the reader should vary a parameter. Both
 use [Firefox](../README.md#install-and-configure) to render a PNG. For interactive
 figures the checks also exercise a control and reset it. Writer receives
 the PNG, observations and a reference. It can inspect the result, request
-a revision or omit the figure. A session allows four calls including retries
-and at most two distinct illustrations. These checks cover rendering and
-interaction. The Writer still needs to compare labels, quantities and claims
-against the evidence.
+a revision or omit the figure. Writer plans text and figures together. A full
+Feed article calls for one cover and at least two distinct figures in the
+body, typically three or four. Writer chooses their purpose, format and
+placement. A body figure can also serve as the cover.
+
+Each article allows up to seven newly commissioned figures, including any
+standalone cover and drawings the Writer later omits. The ten-call limit
+includes failures and revisions. A successful revision replaces its original
+without consuming a new figure slot. Verified paper figures count toward the
+body target and use a separate allowance of three `read_figures` calls.
+The browser checks rendering and interaction. Writer still needs to compare
+labels, quantities and claims against the evidence.
 
 Each optional attachment carries `kind`, `value` and, for files, a plain
 filename in `name`. Supply content directly without local paths.
@@ -84,9 +100,14 @@ delivery. Publisher uploads PNGs as Notion images and interactive HTML as embeds
 For Research Feed, Writer selects a cover independently. It can reuse a verified
 original paper figure, a static drawing or an interactive figure's initial view,
 including a figure used only on the card. If the choice is unavailable, Writer
-tries the first usable figure in reading order. If no cover is available and
-no drawing call has been made, an enabled Illustrator can make one static
-illustration for Writer to review within the remaining time.
+tries the first usable figure in reading order. When the cover is missing
+or fewer than two different body figures remain, an illustration-enabled
+Writer gets one more review within the same article budget. It can inspect
+available previews, commission more figures and add verified figures with
+captions after existing paragraphs. The review preserves the original text
+and approved drawings. If it times out or fails validation, the original
+article remains available. When evidence or artwork is insufficient,
+the article report leads with a warning, the figure count and the reason.
 
 Publisher fills only empty covers and reads the result back from Notion. When
 no usable cover is available, the article can go out with a warning. See
@@ -100,10 +121,17 @@ quota. To keep only original figures, set `tools: {writer: [read_figures]}`
 in the private override. To disable both tools, set `tools: {writer: []}`.
 The CLI's public web search has its own switch.
 
-The base deadline is `codex.writer_timeout_seconds` (300 seconds). A commission
-with `illustrate` available shares an extra `codex.illustrator_timeout_seconds`
-plus 45 seconds across all figures and revisions, for a default total of 645
-seconds. Configure the drawing model and reasoning effort with
+The base deadline is `codex.writer_timeout_seconds` (300 seconds). Enabling
+`illustrate` adds `codex.illustration_budget_seconds` (3,600 seconds) once.
+The default article deadline of 3,900 seconds covers both Writer turns,
+all serial commissions, verification and revisions. Ten drawings at 270
+seconds each leave 1,200 seconds for writing, verification and review.
+Slower calls can exhaust the article deadline before the tool count limit.
+
+Each drawing gets up to `codex.illustrator_timeout_seconds` (600 seconds)
+for generation and any public reference lookup. The MCP call allows another
+45 seconds for Firefox checks, startup and cleanup, for a default of 645
+seconds per call. Configure the drawing model and reasoning effort with
 `codex.illustrator_model` and `codex.illustrator_effort`.
 
 Planner describes operations for later approval. Local repository inspection and

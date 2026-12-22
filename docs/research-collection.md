@@ -1,15 +1,21 @@
 # Coverage-driven research collection
 
-The newspaper collects before editing. One Collector searches for four kinds of material.
+The newspaper collects before editing. In Exploration, Collector searches for four kinds of material.
 It reads interests, publication coverage, current Pool stock and reusable queries.
-The Pool keeps one record per discovery and retains why it may suit a column.
-Recommender uses the reading evidence to select articles by column. Writer prepares
+The local Pool Editor prepares Chinese titles and summaries and matches research
+directions to the catalog. The Pool keeps one record per discovery and retains
+why it may suit a column. Recommender ranks candidates and assesses their
+evidence by column. Writer prepares
 each article for the Research Feed and can check specific claims against public
 primary sources while drafting. These checks leave the selection decision and
 recorded reading depth intact. Explicit Workbench follow-up remains a separate task.
 
-The evidence reader identifies relevant results and where they appear in the
-paper. Writer chooses which figures help explain the result. It can inspect
+For both Exploration and Tracking, Evidence Reader identifies relevant results
+and where they appear in the primary source. Assessment and writing share this
+reading. When the original evidence is insufficient, for instance an older
+checkpoint with only an abstract, the Exploration workflow can extend the
+reading at **准备推荐文章的写作证据**. Writer chooses which figures help explain
+the result. It can inspect
 original arXiv figures through `read_figures` and commission an interactive
 demonstration through `illustrate`. A demonstration illustrates a mechanism.
 The original paper supplies the experimental evidence.
@@ -67,32 +73,82 @@ The implementation does not install/start a host service automatically.
 
 ## Collector modes and costs
 
-**Deep** delegates one research session to the existing logged-in Codex CLI. It receives
-bounded interest/Pool context and the coverage table, adapts public web queries, and can
-select `search_arxiv` and `recommend_aminer` from `tools.collector`. AMiner rec5
-requires a configured key. Both tools share one session query budget. Repeating
-the same normalized AMiner topic in a session cannot trigger a second request.
-The paid literature investigation route is separate. The Collector returns candidates, retrieval limitations
-and concrete English queries that the local collector can reuse. Source-tool calls and
-pagination have enforced limits. Native Codex web search is bounded by the session
-expiration and the prompt's budget; its exact number of web calls is not a hard host
-counter. Runtime telemetry records actual tool activity and usage.
+Both recommendation schedules request a mode for **Exploration** and
+**Tracking**. The default Collector uses the logged-in Codex CLI. Each
+Exploration search and each eligible watched Idea gets a separate session.
+An optional Exploration refill always gets one Light session.
 
-**Light** prioritizes the daily columns using current coverage and Pool stock. arXiv and
-optional AMiner provide bounded scholarly queries. Codex handles open-ended discovery
-for Understanding Daily and Exceptional Event without scholarly MCP calls. Saved weekly directions and relevant
-public topics can guide scholarly queries. The execution report records the sources and
-queries that were used.
+| Mode | Default effort | Query budget per session | What to look for |
+| --- | --- | --- | --- |
+| Deep | high | 20 | Map the research question and save directions for later searches. |
+| Light | medium | 6 | Check changes against known work and recent queries. Start from current topics if there is no plan. |
 
-A successful deep batch is checkpointed by ISO week, and a light batch by day. Weekly
+Both modes can use live Web search, `search_arxiv` and `recommend_aminer` from
+`tools.collector`. AMiner rec5 is available with a configured key. Only an
+approved Workbench task may commission AMiner deep research. MCP enforces a
+shared call limit across scholarly tools. All searches, including failed queries,
+count toward the session budget in the instructions. The CLI runs native Web
+searches itself. The host checks visible and reported counts after completion
+and records overruns. It cannot interrupt a Web call at the query limit.
+
+Each Codex Collector session gets 600 seconds by default, including tool use.
+For Tracking, that single deadline covers understanding the Idea, deciding which
+connections to investigate, formulating public queries and searching.
+Exploration, two watched Ideas and a refill have four separate search budgets
+totaling 40 minutes. Reading, writing and illustrations have
+separate deadlines. Jobs share a serial
+queue. A CLI disconnect leaves accepted jobs running. Use `--detach` and
+inspect the execution history. Give the job enough time before Shanghai
+midnight, as past-day watches are skipped.
+
+### How to inspect a run
+
+In **执行记录**, expand **收集研究候选** and **追踪 Idea 的研究进展**. Check the
+mode, Idea title, reported public queries, channels, candidates and failures.
+An empty search with a timeout indicates incomplete coverage. A source can
+fail while another supplies candidates. **确定主线追踪范围** distinguishes the
+optional public topic, saved directions and recent searches from queries
+reported this time. **检查可复用的追踪结果** indicates
+whether the previous watch batch was reused. The two edition summaries show
+which candidates became articles. The CLI job result describes the broad edition.
+
+### What gets reused
+
+Exploration reads recommendation interests, current Pool stock and the
+breadth-by-age table. Tracking reads up to two active Ideas with **Daily Paper
+Watch**. An existing **Project** or **Projects** relation to the configured
+Projects source can add context. For each watched Idea the assistant checks
+the first two linked pages and uses up to 120 characters apiece from **研究进展**
+and **下一步** on Research projects with Active or Planning status. No
+project-wide scan or new field is required. If the lookup fails, the Idea
+step reports incomplete notes and other available context remains usable.
+
+For a fresh search, the Codex Collector receives de-identified excerpts of
+the watch record, an optional public topic, public bibliographic metadata and
+the Idea's search history. It interprets the observations and chooses public
+technical terms in the same session that searches the sources. The instructions
+keep private names, verbatim notes and unpublished results out of queries.
+The host cannot inspect native Web queries before the CLI sends them.
+Each Idea has an independent
+plan, known works and recent searches. Its successful batch can be reused
+for the same mode, period and unchanged watch record. Editing a watch or
+running the other mode can refresh the plan while preserving today's saved
+articles. Paper selection can draw on matching Pool entries. Verified new
+bibliography can enter the shared Pool. Private Idea notes and the personal
+assessment stay out of that exchange.
+
+A successful deep Exploration batch is checkpointed by ISO week, and a light batch by day. Weekly
 identity does not vary with a changed preference or prompt, so repeated submissions
 cannot silently buy a second successful weekly scan. Failed invocations can consume
 quota; an explicit retry of failed work may call Codex again. Change code/config only
 with the normal version/recovery checks in mind.
 
-Both modes share the daily edition identity, including its editorial policy/topic
-fingerprint. Running light and deep on one day saves both batches to the Pool. The second run reuses the completed edition,
-and its new candidates are available to the next edition. Collection failures are visible in the
+Both modes share the daily edition identity for the same Research Feed settings.
+Running light and deep on one day saves both batches to the Pool. The second run
+reuses the completed edition, leaving new candidates for the next edition. Changing
+the broad recommendation settings can open another edition on the same day, so
+apply changes between publication days. Changing only the focused article target
+leaves this identity intact. Collection failures are visible in the
 report and do not prevent selecting from existing usable Pool stock.
 
 Collector cost and reading cost are independent. Candidates use the configured evidence reader;
@@ -122,10 +178,22 @@ publication dates remain outside this table. Old existing editions lack these ne
 snapshots, so the table warms up from newly confirmed publications rather than inventing
 historical ages. Retrying publication does not count twice.
 
-Collector priorities account for available stock and recent coverage. Editorial reading
-shares its budget across columns. The edition first seeks one qualified article per
-column, then can ask Collector for one targeted pass on missing columns. Remaining
-qualified articles can fill the daily target of five and maximum of ten by default.
+Collector priorities account for available stock and recent coverage. The broad
+Research Feed aims for about ten articles per edition (`minimum_count`). It
+prioritizes one verified article per enabled column and may publish fewer, even
+zero. Reading starts with a shortlist sized to the target, subject to the shared
+budget. A missing column gets priority for one additional light search. If all
+columns have articles but the Pool runs out below target, that search can cover
+any column with space left. Both searches use the configured per-pass limits.
+
+The default `reading_budget` covers 15 candidates across all rounds. If needed,
+each further round reads up to four candidates with all columns enabled. Once
+coverage and target are met, reading stops. Already assessed articles from the
+final round may bring the edition to 12 (`selected_count`). Each attempted
+article can incur separate reading, writing and illustration costs. An existing
+lower cap alone also lowers the inherited target. When setting both explicitly,
+keep `minimum_count` at or below `selected_count`.
+
 If a column has no publishable candidate, the execution report shows the coverage gap
 and any retrieval failures. Frontier Radar has its own configurable 90-day window.
 Older useful work can appear in the other columns when it serves their purpose.
@@ -135,6 +203,9 @@ Relevant settings:
 ```yaml
 runtime:
   recommendations:
+    minimum_count: 10
+    selected_count: 12
+    reading_budget: 15
     coverage_days: 90
     ages:
       week: 0.05
@@ -146,16 +217,34 @@ runtime:
       older: 0.15
     collector:
       deep_provider: codex
-      light_provider: local
+      light_provider: codex
       deep_weekday: 6
       max_queries: 6
+      deep_max_queries: 20
       max_candidates: 40
       context_pool_size: 30
       frontier_days: 90
+codex:
+  collector_light_effort: medium
+  collector_deep_effort: high
+  collector_timeout_seconds: 600
+  discovery_timeout_seconds: 5400
+tools:
+  collector: [search_arxiv, recommend_aminer]
 ```
 
-Weekly directions live in `runtime.directory/v2/collector-directions.json`; complete
-acquisition inputs/results and tool telemetry are retained by DBOS. Daily reports keep
+The Light and Deep provider settings apply to Exploration. To use the default
+Light provider, remove any earlier `light_provider: local` override.
+Tracking uses the Codex Collector in both modes.
+Set `codex.collector_timeout_seconds` to change the search deadline for both
+modes. The separate `codex.discovery_timeout_seconds` applies to legacy
+Discovery and replay of historical topic extraction.
+
+Exploration directions and recent queries live in
+`runtime.directory/v2/collector-directions.json`. Per-Idea plans and batches
+live in the local index. Keep the local DBOS store private. Its checkpoints
+include watched Idea records. Tracking reports omit the research excerpts.
+Daily reports keep
 candidate evidence, raw public review notes, reviewer/author attribution and limitations.
 
 ## Public sources and access limits
@@ -165,9 +254,7 @@ source configuration is required. Cached entries can be read using a verified in
 DOI or primary-source link; entries with only OpenReview links are skipped. Historical
 source identity and stored discussion metadata remain intact.
 
-Weekly acquisition uses public web search and configured scholarly MCP tools. Daily
-acquisition combines arXiv, optional AMiner and bounded Codex web research for the
-requested columns. The configured evidence reader opens independent primary sources
+The configured evidence reader opens independent primary sources
 and reports the materials it accessed, along with source failures and gaps.
 
 ### Recommendation Tags

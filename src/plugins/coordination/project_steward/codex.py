@@ -5,7 +5,7 @@ import json
 from time import monotonic
 
 from assistant.components.coordination.project_steward.models import ProjectContext, ProjectPlan
-from assistant.runtime.agent_context import task_guidance
+from assistant.runtime.agent_context import load_instructions, task_guidance
 from logger import get_logger, trace_call
 from plugins._shared.codex.config import CodexSettings
 from plugins._shared.codex.web import run_web_research
@@ -52,7 +52,10 @@ class ProjectSteward:
         settings = self.settings
         started = monotonic()
         payload = _prompt_data(context.model_dump(mode="json"))
-        prompt = task_guidance("maintain-projects") + _OUTPUT_GUIDANCE + "\n\n"
+        prompt = task_guidance("maintain-projects")
+        if context.event.phase == "review":
+            prompt += "\n\n" + load_instructions("review-projects")
+        prompt += _OUTPUT_GUIDANCE + "\n\n"
         plan, process = await run_web_research(
             prompt + json.dumps(payload, ensure_ascii=False), ProjectPlan,
             executable=settings.executable, model=settings.project_steward_model,

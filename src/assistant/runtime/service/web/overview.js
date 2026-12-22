@@ -24,8 +24,9 @@ const focusedStates = {
 };
 
 const focusedFailures = {
-  ideas: '读取 Idea 研究记录', planning: '规划检索主题', aminer: '检索 AMiner', arxiv: '检索 arXiv',
-  evidence: '读取论文原文', assessment: '评估论文', storage: '读取已保存结果', workflow: '运行论文推荐'
+  collector: '采集主线候选', ranking: '排列主线候选', pool: '读取或更新发现池',
+  ideas: '读取 Idea 研究记录', planning: '确定追踪范围', aminer: '检索 AMiner', arxiv: '检索 arXiv',
+  evidence: '核实论文原文', assessment: '评估论文', writing: '撰写研究短文', storage: '读取已保存结果', workflow: '运行论文推荐'
 };
 
 function focusedLink(text, href, className) {
@@ -104,8 +105,13 @@ function renderResearch(research) {
 }
 
 function renderFocused(edition = {status: 'idle'}) {
-  $('focused-date').textContent = edition.day ? `${edition.day} · 上海日期${edition.stale ? ' · 往期' : ''}` : '';
+  const mode = {light: '轻量追踪', deep: '深度追踪'}[edition.mode];
+  $('focused-date').textContent = edition.day
+    ? [edition.day, '上海日期', mode, edition.stale && '往期'].filter(Boolean).join(' · ') : '';
   const content = [];
+  if (edition.papers?.some(paper => !paper.article_id)) {
+    content.push(el('p', '历史简报仅记录论文线索，未生成研究短文。', 'hint'));
+  }
   if (focusedStates[edition.status]) content.push(el('p', focusedStates[edition.status], 'hint'));
   if (edition.status === 'ready' && edition.failures?.length) {
     content.push(el('p', '本期有推荐，部分步骤未完成。', 'hint focused-failure'));

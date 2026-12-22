@@ -7,8 +7,10 @@ across both modes so collecting twice cannot publish a second daily newspaper.
 
 from datetime import date
 import hashlib
+import json
 
 from dbos import DBOS
+from assistant.components.recommendations.tracking import period
 from assistant.runtime.recovery import invoke
 from logger import trace_call
 from plugins._shared.chatgpt import ChatGPTAuthError
@@ -36,27 +38,37 @@ async def store_collection(self, discovery, day: str):
     return sum(candidate_identity(candidate) in retained for candidate in discovery.candidates)
 
 
+def collection_mode(day: str, requested: str, deep_weekday: int) -> str:
+    """Resolve the same intensity for independent exploration and tracking."""
+    if requested == "auto":
+        return "deep" if date.fromisoformat(day).weekday() == deep_weekday else "light"
+    if requested not in {"deep", "light"}:
+        raise ValueError(f"Unknown collection mode: {requested}")
+    return requested
+
+
+def edition_policy_key(settings) -> str:
+    """Keep the pre-upgrade daily edition key across acquisition-only changes."""
+    policy = settings.model_dump(exclude={"focused_target_count"})
+    # Preserve the original default representation used in persisted workflow IDs.
+    policy["collector"].pop("deep_max_queries", None)
+    policy["collector"]["light_provider"] = "local"
+    encoded = json.dumps(policy, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(encoded.encode()).hexdigest()[:12]
+
+
 @DBOS.workflow(name="ResearchWorkflows.daily_newspaper")
 @trace_call("workflow", "daily_newspaper")
 async def daily_newspaper(self, day: str, mode: str = "auto"):
     """Await the selected collector, then publish one quality-gated daily edition."""
     if self.demo:
         return await self.recommend_papers(day)
-    if mode == "auto":
-        mode = (
-            "deep"
-            if date.fromisoformat(day).weekday() == self.settings.collector.deep_weekday
-            else "light"
-        )
-    if mode not in {"deep", "light"}:
-        raise ValueError(f"Unknown collection mode: {mode}")
-    stamp = date.fromisoformat(day)
-    year, week, _ = stamp.isocalendar()
-    period = f"{year}-W{week:02d}" if mode == "deep" else day
+    mode = collection_mode(day, mode, self.settings.collector.deep_weekday)
+    batch = period(day, mode)
     self.logger.info("Daily newspaper started: day=%s collection_mode=%s.", day, mode)
     try:
         collection = await invoke(
-            f"collection:v1:{mode}:{period}", self.collect_research, day, mode
+            f"collection:v1:{mode}:{batch}", self.collect_research, day, mode
         )
         discovery = collection.discovery
     except ChatGPTAuthError:
@@ -74,12 +86,12 @@ async def daily_newspaper(self, day: str, mode: str = "auto"):
         )
         discovery.process = getattr(error, "process", None)
     if discovery.candidates:
-        stored = await invoke(f"pool:collection-v1:{mode}:{period}", self.store_collection, discovery, day)
+        stored = await invoke(f"pool:collection-v1:{mode}:{batch}", self.store_collection, discovery, day)
         if stored is not None:
             discovery.notes.append(f"Prepared candidates retained in Pool: {stored}.")
             self.logger.info("Prepared candidates retained in Pool: %d.", stored)
-    policy = self.settings.model_dump_json()
-    policy_key = hashlib.sha256(policy.encode()).hexdigest()[:12]
+    # Changing the independent watched-Idea target must not reopen today's broad edition.
+    policy_key = edition_policy_key(self.settings)
     result = await invoke(
         f"edition:collector-v1:{day}:{policy_key}",
         self.recommend_papers,

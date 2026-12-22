@@ -13,7 +13,7 @@ is used when local and Codex providers implement the same responsibility.
 | Review exploration candidates | [assess-exploration](assess-exploration.md) | Proposer Assessor |
 | Select a capability | [route-task](route-task.md) | Router, local / Codex |
 | Explore research connections | [explore-research](explore-research.md) | BrainStorm |
-| Maintain ongoing projects | [maintain-projects](maintain-projects.md) | Project Steward |
+| Maintain ongoing projects | [maintain-projects](maintain-projects.md), [review-projects](review-projects.md) | Project Steward |
 | Investigate a public question | [investigate-question](investigate-question.md) | Investigator, local / Codex |
 | Commission literature research | [investigate-literature](investigate-literature.md) | AMiner Investigator |
 | Prepare a reviewable plan | [plan-task](plan-task.md) | Planner, local / Codex |
@@ -27,15 +27,17 @@ is used when local and Codex providers implement the same responsibility.
 | Incorporate feedback | [reconcile-feedback](reconcile-feedback.md) | Reconciler |
 | Continue after source changes | [resolve-change](resolve-change.md) | Resolver |
 | Learn lasting preferences | [revise-role-memory](revise-role-memory.md) | MemoryReviewer |
-| Collect weekly research leads | [collect-research](collect-research.md) | Codex Collector |
+| Explore interests and track watched Ideas in light or deep mode | [collect-research](collect-research.md) | Codex Collector |
 | Discover public material | [discover-research](discover-research.md) | Discovery |
-| Read candidate evidence | [read-evidence](read-evidence.md) | EvidenceReader |
+| Read primary material for assessment and writing | [read-evidence](read-evidence.md) | Evidence Reader |
 | Evaluate reading value | [assess-recommendation](assess-recommendation.md) | Recommender |
-| Plan public searches for a watched Idea | [plan-focused-search](plan-focused-search.md) | Recommender |
+| Replay historical topic extraction for a watched Idea | [extract-tracking-topics](extract-tracking-topics.md) | Collector, legacy local model |
+| Replay historical focused search planning | [plan-focused-search](plan-focused-search.md) | Recommender |
 | Match paper evidence to a watched Idea | [assess-focused-paper](assess-focused-paper.md) | Recommender |
+| Explain the evidence for a watched Idea | [write-focused-feed](write-focused-feed.md) | Writer |
 | Rank available candidates | [rank-candidates](rank-candidates.md) | Recommender Rank |
-| Prepare Chinese browsing text | [translate-pool](translate-pool.md) | Pool translator |
-| Match research directions | [tag-directions](tag-directions.md) | Readers and Pool translator |
+| Prepare Chinese browsing text | [translate-pool](translate-pool.md) | Pool Editor, local |
+| Match research directions | [tag-directions](tag-directions.md) | Readers and Pool Editor |
 
 [project-agent](project-agent.md) supplies the common research purpose to the main
 research roles. [researcher-style-writing](researcher-style-writing.md) has an introductory
@@ -60,7 +62,9 @@ a minimal example and expand into sections readers can find by task.
 
 Recommendation helpers share [quality](recommendation-quality.md) and
 [Chinese Pool language](pool-language.md) guidance. Collector uses scholarly search
-tools alongside Codex for open-ended learning topics and public events. Tag and field
+tools alongside Codex for open-ended learning topics and public events. For each
+watched Idea, the Codex Collector interprets de-identified excerpts, chooses
+public search terms and searches in one session. Tag and field
 policies and preference review use their own focused guidance. Organizer and Proposer
 use their respective personal notebooks;
 current explicit requirements take priority. Editing these files does not rewrite notebooks,
@@ -118,3 +122,4 @@ demonstration supports. Understanding Daily explains a useful concept with a con
 | P35 | [assess-focused-paper](assess-focused-paper.md) |
 | P36 | [maintain-projects](maintain-projects.md) |
 | P37 | [write-proposal](write-proposal.md) |
+| P38 | [write-focused-feed](write-focused-feed.md) |

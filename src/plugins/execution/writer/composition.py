@@ -7,7 +7,8 @@ import re
 
 from markdown_it import MarkdownIt
 
-from assistant.components.execution.writer.models import Draft, Manuscript, WritingRequest
+from assistant.components.execution.illustrator.models import MAX_ILLUSTRATIONS
+from assistant.components.execution.writer.models import Draft, FeedVisuals, Manuscript, WritingRequest
 from assistant.runtime.agent_context import load_instructions
 from assistant.components.execution.illustrator.protocol import IllustratorProtocol
 from logger import get_logger
@@ -43,8 +44,8 @@ def assemble(draft: Draft, request: WritingRequest, directory: Path) -> Manuscri
     if any(_FIGURE_PREFIX.search(field) for field in (draft.summary, draft.missing_material)):
         raise ValueError("Figure markers belong only in the manuscript body")
     ids = _MARKER.findall(draft.content)
-    if len(ids) > 2 or len(set(ids)) != len(ids):
-        raise ValueError("Use at most two unique illustration markers")
+    if len(ids) > MAX_ILLUSTRATIONS or len(set(ids)) != len(ids):
+        raise ValueError(f"Use at most {MAX_ILLUSTRATIONS} unique illustration markers")
     if not can_illustrate(request) and _FIGURE_PREFIX.search(draft.content):
         raise ValueError("Only complete articles can commission figures")
     content = resolve_figures(draft.content, directory, existing_manuscript=request.existing_manuscript)
@@ -73,8 +74,11 @@ async def compose(request: WritingRequest, generate: Callable[[WritingRequest, s
     if not draft.ready_to_publish:
         return Manuscript.model_validate(draft.model_dump())
     ids = _check_slots(draft)
+    visuals = FeedVisuals() if request.format == "feed" and can_illustrate(request) else None
     if not ids:
-        return Manuscript.model_validate(draft.model_dump())
+        if visuals is not None:
+            visuals.report_shortfall("本地写作者未委托交互图。")
+        return Manuscript(**draft.model_dump(), feed_visuals=visuals)
     if not can_illustrate(request):
         raise ValueError("Illustrations are limited to Feed, Paper and Knowledge articles")
 
@@ -84,15 +88,19 @@ async def compose(request: WritingRequest, generate: Callable[[WritingRequest, s
         try:
             if illustrator is None:
                 raise RuntimeError("No Illustrator configured")
+            if visuals is not None:
+                visuals.illustration_calls += 1
             figure = await illustrator.illustrate(request, Manuscript.model_validate(draft.model_dump()), plan)
             if figure.id != plan.id or not figure.verification.strip() or not figure.html.strip():
                 raise ValueError("Illustrator returned an incomplete or mismatched figure")
             figures[plan.id] = figure
-        except Exception:
-            logger.warning("Illustration failed, requesting a text-only revision: title=%r id=%s.",
+        except Exception as error:
+            logger.warning("Illustration unavailable for review: title=%r id=%s.",
                            request.title, plan.id, exc_info=True)
-            figures.clear()
-            break
+            if illustrator is None:
+                break
+            if visuals is not None:
+                visuals.illustration_failures.append(f"交互图 {plan.id} 制作失败（{type(error).__name__}）。")
 
     observations = {key: figure.verification for key, figure in figures.items()}
     review = "\n\n" + load_instructions("review-illustrations") + """
@@ -105,4 +113,17 @@ async def compose(request: WritingRequest, generate: Callable[[WritingRequest, s
         raise ValueError("Writer retained an unverified or changed illustration request")
     logger.info("Writer reviewed illustrations: title=%r requested=%d verified=%d retained=%d.",
                 request.title, len(ids), len(figures), len(retained))
-    return Manuscript(**revised.model_dump(), illustrations=[figures[plan.id] for plan in revised.illustration_requests])
+    selected = [figures[plan.id] for plan in revised.illustration_requests]
+    if visuals is not None and revised.ready_to_publish:
+        for key in _MARKER.findall(revised.content):
+            figure = figures[key]
+            visuals.body_figures.append(f"自制交互图 · {figure.id}")
+            if figure.preview_png and not visuals.cover_id:
+                visuals.cover_id = figure.id
+                visuals.cover_source = figure.format
+                visuals.reason = "按阅读顺序复用正文中首张可用的图。"
+        reason = "本地写作者未选出更多可用的交互图。" if illustrator else "本次未启用制图。"
+        if visuals.illustration_failures:
+            reason = f"有 {len(visuals.illustration_failures)} 次制图失败，已保留通过审阅的图。"
+        visuals.report_shortfall(reason)
+    return Manuscript(**revised.model_dump(), illustrations=selected, feed_visuals=visuals)

@@ -75,6 +75,7 @@ async def run_web_research[T: BaseModel](
     mcp_servers: dict[str, dict] | None = None,
     extra_environment: dict[str, str] | None = None,
     enable_web_search: bool = True,
+    private_context: bool = False,
     images: tuple[bytes, ...] = (),
     validate_result: Callable[[T], None] | None = None,
 ) -> tuple[T, ExecutionProcess]:
@@ -87,6 +88,7 @@ async def run_web_research[T: BaseModel](
         model: Explicit model, or the CLI default.
         effort: Explicit reasoning effort, or the model default.
         timeout_seconds: Deadline including tool use and final output.
+        private_context: Record status and usage without prompt, tool or result payloads.
         images: Validated PNG references for this invocation only.
         validate_result: Check task-specific evidence before reporting invocation success.
 
@@ -140,7 +142,7 @@ async def run_web_research[T: BaseModel](
         trace = invocation("codex")
         if trace is not None:
             with observation():
-                cli_started(trace, prompt=prompt, model=model, schema=schema,
+                cli_started(trace, prompt="[private]" if private_context else prompt, model=model, schema=schema,
                             tool_configuration={"web_search": "live" if enable_web_search else "disabled",
                                                 "mcp_servers": list(mcp_servers or {}),
                                                 "mcp_tools": {name: options.get("enabled_tools", [])
@@ -174,7 +176,7 @@ async def run_web_research[T: BaseModel](
                         elif process.returncode is None:
                             process.kill()
                     stdout, _ = await communication
-                if trace is not None:
+                if trace is not None and not private_context:
                     with observation():
                         cli_events(trace, read_process(stdout.decode(errors="replace"), model=model))
                 raise
@@ -182,7 +184,11 @@ async def run_web_research[T: BaseModel](
             telemetry = read_process(stdout.decode(errors="replace"), model=model)
             if trace is not None:
                 with observation():
-                    cli_events(trace, telemetry)
+                    if private_context:
+                        trace.usage = {key: value for key, value in telemetry.usage.items() if isinstance(value, int)}
+                        trace.detail["coverage"].update(input="private", model_output="private", tool_calls="private")
+                    else:
+                        cli_events(trace, telemetry)
             if process.returncode != 0:
                 detail = stderr.decode(errors="replace").strip()
                 if not detail:
@@ -191,7 +197,7 @@ async def run_web_research[T: BaseModel](
                 raise CodexResearchError(f"Codex exited with code {process.returncode}: {detail}", telemetry)
             try:
                 raw_result = result_path.read_text(encoding="utf-8")
-                if trace is not None:
+                if trace is not None and not private_context:
                     with observation():
                         trace.detail["model_output"] = trace.bounded(raw_result)
                         trace.detail["coverage"]["model_output"] = "cli_result_file"
@@ -203,9 +209,12 @@ async def run_web_research[T: BaseModel](
         except BaseException as error:
             if trace is not None:
                 with observation():
-                    trace.finish(error=error)
+                    if private_context and not isinstance(error, (TimeoutError, asyncio.CancelledError)):
+                        trace.finish(error=CodexResearchError(type(error).__name__))
+                    else:
+                        trace.finish(error=error)
             raise
         if trace is not None:
             with observation():
-                trace.finish(result=result)
+                trace.finish(result=None if private_context else result)
         return result, telemetry

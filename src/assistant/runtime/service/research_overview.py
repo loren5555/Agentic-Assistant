@@ -6,6 +6,7 @@ from uuid import UUID
 
 from .activity import clean, describe_error, item_titles, saved_url, short_name, unpack, values
 from .metadata import RunFilters
+from .step_reports import MODES, timed_out
 
 _STAGES = (
     "ProposalWorkflows.read_review", "ProposalWorkflows.publish_proposal",
@@ -68,7 +69,9 @@ def _daily_result(db):
     if {"published_count", "reading_attempts", "target_count"} <= report.keys():
         published = report["published_count"]
         progress = f"读过 {report['reading_attempts']} 项 · 已发布 {published} 项"
-        if published < report["target_count"]:
+        if "selection_limit" in report:
+            progress += f" · 期望约 {report['target_count']} 项"
+        elif published < report["target_count"]:
             progress += f" · 目标 {report['target_count']} 项"
     else:
         count = sum(bool(saved_url(unpack(raw, encoding))) for raw, encoding in db.execute(
@@ -95,10 +98,12 @@ def _limitations(report):
                 if channel in {"AMiner", "arXiv", "Codex web"}:
                     affected.add(channel)
     issues = set()
-    for key in report.get("source_failures", {}):
+    if report.get("shortfall_reason"):
+        issues.add(report["shortfall_reason"].rstrip("。"))
+    for key, reason in report.get("source_failures", {}).items():
         parts = key.removeprefix("refill:").split(":")
         if parts[0] in {"collector", "discovery"}:
-            issues.add("检索覆盖受限")
+            issues.add("采集超时，检索未完成" if timed_out(reason) else "检索覆盖受限")
         elif parts[0] in {"arxiv", "aminer"} and len(parts) == 2 and parts[1].isdigit():
             affected.add({"arxiv": "arXiv", "aminer": "AMiner"}[parts[0]])
         elif parts[0] == "ranking":
@@ -134,6 +139,16 @@ def _focused_result(db):
             status = info.get("reason") if info.get("status") == "skipped" else info.get("status")
             counts[info.get("source"), status] += 1
     limits = []
+    if "collector" in edition.get("failures", []):
+        for raw, encoding in db.execute("""SELECT output, serialization FROM operation_outputs
+                WHERE workflow_uuid=? AND function_name IN
+                ('ResearchWorkflows.collect_tracking', 'ResearchWorkflows.tracking_batch')""", (row["workflow_uuid"],)):
+            failures = values(unpack(raw, encoding)).get("failures", {})
+            if any(timed_out(reason) for reason in failures.values()):
+                limits.append("主线采集超时，检索未完成")
+                break
+        else:
+            limits.append("主线采集受限")
     for key, name in (("aminer", "AMiner"), ("arxiv", "arXiv")):
         failed = counts[key, "failed"]
         if failed:
@@ -142,7 +157,11 @@ def _focused_result(db):
             limits.append(f"{name} 未配置")
         elif key in edition.get("failures", []):
             limits.append(f"{name} 检索受限")
-    if set(edition.get("failures", [])) - {"aminer", "arxiv"}:
+    if "writing" in edition.get("failures", []):
+        limits.append("部分短文未能成稿")
+    if "evidence" in edition.get("failures", []):
+        limits.append("部分论文缺少可核实的一手材料")
+    if set(edition.get("failures", [])) - {"aminer", "arxiv", "writing", "evidence", "collector"}:
         limits.append("部分步骤未完成")
     for stage, label in (("sync_focused_dashboard", "Notion 简报"), ("sync_focused_research_feed", "简报归档")):
         saved = db.execute("""SELECT o.output, o.serialization FROM operation_outputs o
@@ -155,7 +174,9 @@ def _focused_result(db):
         if sync.get("status") == "unverified" and sync.get("day", edition.get("day")) == edition.get("day"):
             limits.append(f"{label}未确认")
     status = {"no_topics": "没有符合条件的 Idea", "no_matches": "检索完成，暂无合适论文",
-              "unavailable": "检索或评估未完成"}.get(edition.get("status"), f"本地已保存 {len(edition.get('papers', []))} 篇")
+              "unavailable": "本期研究短文未能完成"}.get(edition.get("status"), f"本地已保存 {len(edition.get('papers', []))} 篇")
+    if mode := MODES.get(edition.get("mode")):
+        status = f"{mode}追踪 · {status}"
     return {"kind": "result", "workflow": row["workflow_uuid"], "time": row["completed_at_epoch_ms"],
             "title": "Idea 论文简报", "reason": status, "limitations": " · ".join(limits)}
 

@@ -34,6 +34,7 @@ from plugins._shared.notion.client import Client
 from plugins._shared.notion.markdown import page_markdown
 from plugins.data.sources.notion import plain_text
 
+from .cards import CARD_FIELDS, card_updates
 from .context import excerpt
 from .review import ReviewLibrary
 from .links import (
@@ -150,8 +151,11 @@ class NotionProjectSteward:
     def _schema(self, client: Client, *, setup: bool = False) -> None:
         projects = client.data_sources.retrieve(data_source_id=self.projects_id)["properties"]
         tasks = client.data_sources.retrieve(data_source_id=self.tasks_id)["properties"]
+        project_extensions = {_KEY: "rich_text"}
+        if setup:
+            project_extensions.update(CARD_FIELDS)
         schemas = (
-            ("Projects", self.projects_id, projects, _PROJECT_FIELDS, _PROJECT_OPTIONS, {_KEY: "rich_text"}),
+            ("Projects", self.projects_id, projects, _PROJECT_FIELDS, _PROJECT_OPTIONS, project_extensions),
             ("Tasks", self.tasks_id, tasks, _TASK_FIELDS, _TASK_OPTIONS, {_KEY: "rich_text", _DUE_DATE: "date"}),
         )
         for name, _, properties, fields, options, extensions in schemas:
@@ -176,6 +180,9 @@ class NotionProjectSteward:
                     updated = True
         if updated:
             self._schema(client)
+            saved = client.data_sources.retrieve(data_source_id=self.projects_id)["properties"]
+            if any(saved.get(field, {}).get("type") != kind for field, kind in CARD_FIELDS.items()):
+                raise ValueError("Projects Gallery fields failed schema readback")
 
     def read_context(self, event: ProjectEvent) -> ProjectContext:
         """Load current Project bodies and their actual related Tasks within explicit limits."""
@@ -354,6 +361,7 @@ class NotionProjectSteward:
             pages = {}
             pending = {}
             changed = []
+            superseded = set()
             partly_applied = bool(new or task)
             for project_id in selected:
                 page = self._retrieve_visible(client, project_id)
@@ -387,6 +395,9 @@ class NotionProjectSteward:
                 if pending.get(project_id) or (project_id == task_target and not task):
                     changed.append(project_id)
                 elif project_id in updates:
+                    # A completed append can be followed by a newer review before retry.
+                    # Keep the newer card when this write alone cannot explain the changes.
+                    superseded.add(project_id)
                     partly_applied = True
 
             if plan.new_project and not new:
@@ -423,6 +434,13 @@ class NotionProjectSteward:
                 self._append_and_verify(client, project_id, event, _links(event, update), update.relevance, update.entry(), blocks)
                 partly_applied = True
 
+            if event.phase == "review":
+                for project_id, update in updates.items():
+                    if project_id not in superseded:
+                        self._refresh_card(client, pages[project_id], event, update)
+                if plan.new_project:
+                    self._refresh_card(client, new, event, plan.new_project)
+
             project_pages = [
                 *(page for project_id, page in pages.items() if project_id in updates or task),
                 *([new] if new else []),
@@ -434,6 +452,26 @@ class NotionProjectSteward:
                 task_id=uuid(task["id"]) if task else None,
                 task_url=task["url"] if task else None,
             )
+
+    def _refresh_card(
+        self, client: Client, page: dict, event: ProjectEvent, change: ProjectContribution,
+    ) -> None:
+        """Publish evidence already recorded in the Project without editing other properties."""
+        if not change.evidence_ids and event.review_seed.collection != "idea":
+            return
+        if not card_updates(page["properties"], change):
+            return
+        project_id = page["id"]
+        current = self._retrieve_visible(client, project_id)
+        if not current or not _in_collection(current, self.projects_id):
+            raise ProjectWriteConflict("Reviewed Project is no longer visible")
+        updates = card_updates(current["properties"], change)
+        if not updates:
+            return
+        client.pages.update(page_id=project_id, properties=updates)
+        saved = client.pages.retrieve(page_id=project_id)
+        if any(plain_text(saved["properties"][name]) != plain_text(value) for name, value in updates.items()):
+            raise ProjectWriteConflict("Project Gallery fields failed readback")
 
     def link_proposal(self, project_ids: list[str], proposal_url: str) -> list[str]:
         """Record a confirmed Workbench proposal in the Projects linked during organization."""

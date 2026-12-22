@@ -123,8 +123,9 @@ def _save_figure(figure: Figure, image: Image.Image | bytes, directory: Path,
         return _store(figure, directory), thumbnail
 
 
-def register_tools(server, directory: Path) -> None:
+def register_tools(server, directory: Path, *, sources: list[str] | None = None) -> None:
     """Let the Writer select only images actually verified during this invocation."""
+    allowed = None if sources is None else {paper_id(url) for url in sources}
     remaining = MAX_CALLS
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False))
@@ -143,6 +144,8 @@ def register_tools(server, directory: Path) -> None:
         remaining -= 1
         try:
             identifier = paper_id(source_url)
+            if allowed is not None and identifier not in allowed:
+                raise ValueError("Only the supplied arXiv paper identifiers and versions are authorized")
         except ValueError as error:
             return CallToolResult(isError=True, content=[TextContent(text=str(error))])
 

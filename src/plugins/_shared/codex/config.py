@@ -28,7 +28,10 @@ class CodexSettings(BaseModel):
         project_steward_timeout_seconds: Deadline for deciding changes on one event.
         discovery_model: Candidate search model, falling back to investigator_model.
         discovery_effort: Search effort, falling back to investigator_effort.
-        discovery_timeout_seconds: Search deadline including web tool use.
+        discovery_timeout_seconds: Legacy Discovery and historical topic-extraction replay deadline.
+        collector_timeout_seconds: Deadline per Codex session including watch interpretation and tools.
+        collector_light_effort: Reasoning effort for light acquisition and refills.
+        collector_deep_effort: Reasoning effort for deep acquisition.
         discovery_max_candidates: Upper bound on discovered candidates per day.
         discovery_recent_days: Recent-paper window ending on the requested day.
         evidence_model: Reading model, falling back to investigator_model.
@@ -38,6 +41,8 @@ class CodexSettings(BaseModel):
         writer_effort: Reasoning effort used when no writing-profile override is set.
         writer_web_search: Permit public verification within the writing commission.
         writer_timeout_seconds: Manuscript deadline before reserving time for illustration.
+        illustrator_timeout_seconds: Maximum generation time per drawing.
+        illustration_budget_seconds: Extra time shared by all drawing calls and review.
         planner_model: Model for a concrete, separately reviewed execution plan.
         planner_effort: Planning reasoning effort.
         planner_timeout_seconds: Deadline including public prerequisite research.
@@ -56,7 +61,8 @@ class CodexSettings(BaseModel):
 
     illustrator_model: str = "gpt-6.3-astra"
     illustrator_effort: str = "high"
-    illustrator_timeout_seconds: float = Field(default=300, gt=0)
+    illustrator_timeout_seconds: float = Field(default=600, gt=0, allow_inf_nan=False)
+    illustration_budget_seconds: float = Field(default=3600, gt=0, allow_inf_nan=False)
     writer_model: str | None = None
     writer_effort: str | None = "medium"
     writer_web_search: StrictBool = True
@@ -83,7 +89,10 @@ class CodexSettings(BaseModel):
 
     discovery_model: str | None = None
     discovery_effort: str | None = None
-    discovery_timeout_seconds: float = Field(default=600, gt=0)
+    discovery_timeout_seconds: float = Field(default=5400, gt=0, allow_inf_nan=False)
+    collector_timeout_seconds: float = Field(default=600, gt=0, allow_inf_nan=False)
+    collector_light_effort: str = "medium"
+    collector_deep_effort: str = "high"
     discovery_max_candidates: int = Field(default=60, ge=1, le=100)
     discovery_recent_days: int = Field(default=7, ge=1)
     evidence_model: str | None = None

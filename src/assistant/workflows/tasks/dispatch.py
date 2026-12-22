@@ -14,6 +14,7 @@ from time import monotonic
 from typing import TYPE_CHECKING
 
 from dbos import DBOS
+from assistant.workflows.tasks.research_newspaper import collection_mode
 from logger import get_logger, trace_call
 
 if TYPE_CHECKING:
@@ -64,17 +65,18 @@ async def dispatch(self: TaskWorkflows, job: str, day: str, page_id: str | None 
             case (
                 "recommend-papers" | "recommend-papers-deep" | "recommend-papers-light"
             ):
-                collection_mode = {
+                requested = {
                     "recommend-papers": "auto",
                     "recommend-papers-deep": "deep",
                     "recommend-papers-light": "light",
                 }[job]
+                mode = collection_mode(day, requested, self.research.settings.collector.deep_weekday)
                 try:
-                    output = await self.research.daily_newspaper(day, collection_mode)
+                    output = await self.research.daily_newspaper(day, mode)
                 except Exception:
-                    await self.research.finish_focused_papers(day)
+                    await self.research.finish_focused_papers(day, mode)
                     raise
-                await self.research.finish_focused_papers(day)
+                await self.research.finish_focused_papers(day, mode)
                 logger.info(
                     "Recommendation result: demo=%s selected=%d published=%d rejected=%d source_failures=%d pending_recovery=%d.",
                     output.demo,

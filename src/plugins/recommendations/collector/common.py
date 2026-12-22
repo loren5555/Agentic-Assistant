@@ -38,6 +38,8 @@ def interest_queries(request, max_keywords: int) -> list[str]:
 
 def active_queries(request, max_keywords: int) -> list[str]:
     """Bound the public terms from the active watch by the same source keyword limit."""
+    if getattr(request, "purpose", "exploration") != "tracking":
+        return []
     return list(dict.fromkeys(query for topic in getattr(request, "active_topics", [])
                               if (query := public_query(topic, max_keywords))))[:request.max_queries]
 

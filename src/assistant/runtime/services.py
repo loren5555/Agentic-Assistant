@@ -26,6 +26,7 @@ from assistant.components.execution.task_worker.protocol import TaskWorkerProtoc
 
 from assistant.components.recommendations.discovery.protocol import DiscoveryProtocol
 from assistant.components.recommendations.evidence_reader.protocol import EvidenceReaderProtocol
+from assistant.components.recommendations.pool_editor.protocol import PoolEditorProtocol
 from assistant.components.recommendations.recommender.protocol import RecommenderProtocol
 
 from assistant.components.data.discovery_pool.protocol import DiscoveryPoolProtocol
@@ -315,10 +316,17 @@ class Services:
 
     # Autonomous newspaper capabilities.
 
-    def collector(self, mode: str):
-        """Bind the Collector to the configured weekly or daily discovery strategy."""
+    def collector(self, mode: str, *, tracking: bool = False):
+        """Keep legacy provider selection while new watch briefs require one Codex session."""
         policy = self.config.runtime.recommendations.collector
-        name = policy.deep_provider if mode == "deep" else policy.light_provider
+        if mode == "deep":
+            name = policy.deep_provider
+        elif mode == "light":
+            name = policy.light_provider
+        else:
+            raise ValueError(f"Unknown collection mode: {mode}")
+        if tracking:
+            name = "codex"
         plugin = get_plugin("recommendations.collector", name)
         options = self.config.provider_options.get(name, {})
         source_options = self.config.provider_options.get("arxiv", {})
@@ -360,6 +368,13 @@ class Services:
         data_source_id = options.get("focused_research_feed_data_source_id")
         return FocusedResearchFeed(options.get("token", ""), data_source_id) if data_source_id else None
 
+    async def extract_tracking_topics(self, context):
+        """Replay historical tool-free topic steps from pre-context workflows."""
+        from plugins._shared.codex.config import CodexSettings
+        from plugins.recommendations.collector.topics import extract_tracking_topics
+        timeout = CodexSettings.model_validate(self._agent_options("codex")).discovery_timeout_seconds
+        return await extract_tracking_topics(context, self.config.provider_options["local"], timeout)
+
     @cached_property
     def focused_arxiv(self):
         """Reuse the public metadata adapter across focused searches."""
@@ -381,6 +396,15 @@ class Services:
         plugin = get_plugin("recommendations.evidence_reader", name)
         service = plugin.EvidenceReader() if name == "demo" else plugin.EvidenceReader(self.config.provider_options[name])
         return service
+
+    @cached_property
+    def pool_editor(self) -> PoolEditorProtocol:
+        """Bind display preparation to the existing local recommendation settings."""
+        name = self.config.providers.recommender
+        if name == "demo":
+            raise ValueError("Pool editing is unavailable in offline recommendation demos")
+        plugin = get_plugin("recommendations.pool_editor", name)
+        return plugin.PoolEditor(self.config.provider_options[name])
 
     @cached_property
     def recommender(self) -> RecommenderProtocol:

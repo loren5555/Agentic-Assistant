@@ -542,7 +542,7 @@ async def extract(self: WorkbenchWorkflows, item: WorkbenchItem, source: SourceM
     if papers:
         candidates = [PaperCandidate(id=str(i), title=paper.title, url=item.source_url,
                                      summary=paper.content) for i, paper in enumerate(papers)]
-        display = await self.services.recommender.translate_pool(candidates, self.services.recommendation_tags.catalog())
+        display = await self.services.pool_editor.translate_pool(candidates, self.services.recommendation_tags.catalog())
         by_id = {entry.id: entry for entry in display.items}
         if len(display.items) != len(papers) or set(by_id) != {candidate.id for candidate in candidates}:
             raise ValueError("Paper classification returned different item identities")

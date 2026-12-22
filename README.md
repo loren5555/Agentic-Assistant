@@ -135,7 +135,8 @@ Plugins that launch the Codex CLI still require its separate `codex login`.
 
 The provider selections are capability-based. Assistant code uses protocols; plugins
 implement them. `local` reasoning uses PydanticAI. Codex router/investigator plugins
-remain optional alternatives. Acquisition uses a weekly Codex Collector and a daily local Collector for arXiv and optional AMiner Daily Paper (rec5).
+remain optional alternatives. The default Codex Collector explores interests and
+tracks watched Ideas through Web search, arXiv and optional AMiner Daily Paper (rec5).
 OpenReview is excluded from collection and reading. Cached candidates are read through an
 independent DOI or source link when available; OpenReview-only entries are skipped.
 The default Writer uses Codex CLI with `gpt-6.3-astra`, medium effort for Feed
@@ -149,8 +150,13 @@ arXiv figures and commission static or interactive illustrations through MCP.
 For example, ask for a diagram of how two methods route information, or a
 slider that shows how a threshold changes the result. Illustrator renders
 the figure in Firefox and returns a PNG preview and check results. Writer
-can revise, omit or keep up to two illustrations. Writer selects verified
-figures for the article and chooses the Feed cover separately.
+chooses the role, format and placement of each figure. A complete recommendation
+calls for a cover and at least two body figures, usually three or four. The
+cover can reuse a body figure. The limit is seven new figures per article,
+including any separate cover, and ten Illustrator calls including revisions.
+Original paper figures count separately. By default each Illustrator call has
+up to 600 seconds. All artwork shares a 3,600-second allowance in addition to
+Writer's 300 seconds. A shortfall is reported with the article's visual details.
 See the [writing settings](docs/codex-execution-providers.md)
 for optional attachments and limits.
 
@@ -195,10 +201,9 @@ can search public metadata. The Writer list applies to the Codex provider.
 rec5 suggestions. Commissioning a hosted AMiner report still requires the
 separate approved Workbench action.
 
-Task scope can narrow each list. The Codex Collector gets scholarly tools for
-scholarly columns only. Its web-only pass and the local Collector's deterministic
-source requests run independently of MCP. Provider web search also has separate
-controls. Inspect the agent invocation in the execution panel to distinguish
+Both Collector modes can use the same scholarly tools, including during a
+supplemental search. Public Web search is available separately through Codex.
+Inspect the agent invocation in the execution panel to distinguish
 available tools from actual calls. For example, an approved calculation can show
 `calculate`, its expression and the returned number.
 
@@ -233,7 +238,7 @@ uv run python -m assistant run recommend-papers
 | process-signals | Papers/Feed/Discovery Pool with Follow Up checked; explicitly pending Interests | Workbench proposals on the original records |
 | reconcile-feedback | Revisions, unqualified results, rejections | Reopened source versions; closed old work |
 | process-workbench | Approvals and qualified results | Executed results; accepted outputs |
-| recommend-papers | Notion Recommendation Tags, optional likes, Discovery Pool and watched Ideas | Discovery cache, selected Research Feed edition, focused dashboard leads and optional Focused Research Feed archive |
+| recommend-papers | Notion Recommendation Tags, optional likes, Discovery Pool and watched Ideas | Discovery cache, selected Research Feed edition, Idea articles and optional Focused Research Feed publication |
 
 Every command and job has detailed `--help`. `--page PAGE_ID` on either organization
 job reads one source without forcing duplicate publication.
@@ -260,6 +265,15 @@ serve with the same configuration.
 uv run python -m assistant setup --project-steward
 uv run python -m assistant serve
 ```
+
+Setup also adds three text properties to Projects. For a live Gallery, link
+Projects and filter **Type** to **Research** and **Status** to **Active** or
+**Planning**. Show **研究进展** and **下一步**, and hide **Steward Snapshot**.
+A review with supporting records or an Idea seed updates these excerpts after
+saving the full entry. Each excerpt is limited to 120 characters. Manual edits
+to either field are preserved independently using the two fingerprints in
+**Steward Snapshot**. Existing installations without these columns keep
+recording reviews in the page body.
 
 Leave both IDs empty to disable Project Steward. The service uses the
 `codex.project_steward_model`, `codex.project_steward_effort`, and
@@ -579,16 +593,33 @@ or moved. It does not automatically reconcile missing output pages.
 
 ## Research newspaper: four columns, one Collector
 
-Collector searches for four kinds of material: something useful to learn, recent research,
-evidence that advances ongoing work, and public developments worth noticing. It uses
-scholarly sources and Codex web research where each is useful. Discoveries share one Pool
-and keep their suggested column, sources and reason for interest.
+A single recommendation job runs two kinds of searches with the same Codex
+Collector. **Exploration** uses interests, recent publication coverage by
+breadth and age, and the Discovery Pool to find useful explanations, recent
+research, deep reads and noteworthy events. **Tracking** searches separately
+for each watched Idea using de-identified research excerpts, an optional public
+topic and that Idea's search history. Each search has
+its own budget. The two Feeds have separate selection and writing decisions.
 
-Recommender checks material within each column. Promising titles can be resolved to a
-primary source before a missing date or excerpt disqualifies them. The edition first aims
-for one verified publication per column. Collector can make one targeted follow-up pass
-for gaps. Other qualified articles can fill the remaining slots up to the daily target
-of five and maximum of ten by default. Writer turns selected evidence into a tutorial,
+By default, **Deep** (high effort, 20 queries) develops reusable search plans.
+**Light** (medium effort, 6 queries) looks for changes, using saved plans when
+available. Each Codex Collector session gets **10 minutes** by default
+(`codex.collector_timeout_seconds: 600`). Exploration, each watched Idea and
+any refill get separate sessions. For each Idea, those 10 minutes cover both
+interpreting the research record and searching. Reading and writing have
+separate deadlines. Web and MCP share the query budget. The host enforces the
+MCP limit and checks reported and observable Web usage after the session.
+
+The local Pool Editor prepares Chinese browsing text and matches candidates to
+the tag catalog. Recommender ranks candidates and assesses their evidence.
+Evidence Reader resolves promising titles to primary sources and prepares
+reading notes for both assessment and writing. Older or abstract-only records
+may need further reading before drafting. The edition first aims
+for one verified publication per column and about **10 articles** overall. If a column
+is missing or the Pool runs out while the edition is short, Collector can search once
+more. The default budget covers 15 candidate reads. Strong articles from the last
+round can bring the total to 12. Fewer articles, including none, are fine when
+evidence or writing falls short. Writer turns selected evidence into a tutorial,
 research brief, deep read or event note. Research Feed records the published articles.
 
 Optional likes personalize the newspaper. Explicit Follow Up requests enter the proposal
@@ -603,7 +634,11 @@ uv run python -m assistant status WORKFLOW_ID --result
 
 Sunday 06:30 deep and Monday-Saturday 07:00 light schedules gather candidates for one
 shared daily edition. Successful initial collections are reused within their ISO week
-or day. In execution history, open **收集研究候选** and the edition report to inspect
+or day for unchanged inputs. In execution history, open **收集研究候选** and
+**追踪 Idea 的研究进展** for the mode, reported queries, sources, candidates
+and failures. For each Idea, **确定主线追踪范围** shows the optional public topic
+and search history. A reused batch appears under **检查可复用的追踪结果**.
+Open the edition report to inspect
 what each column searched for, its candidates, follow-up searches and actual publications.
 Open **发布每日推荐** for a single article or **汇总每日推荐四栏工作** for the day.
 Each entry lists the body figures, the cover choice and reason, drawing calls
@@ -624,27 +659,34 @@ edition and watched Ideas for coverage gaps, even when the workflow completed.
 Technical failures from the last seven days appear separately.
 See the [column criteria and sources](docs/research-collection.md).
 
-### Follow an Idea for focused paper leads
+### Follow an Idea for focused research articles
 
 If your Notion Ideas are missing **Daily Paper Watch**, configure
 `notion.ideas_data_source_id`, stop the service, run
 `uv run python -m assistant setup`, then start the service again. Setup also adds
 the optional **Public Paper Topic** property.
 
-To see the leads on your Notion Dashboard, set `notion.focused_dashboard_page_id`
-to its page ID in your local config and give the integration read and update
-access. Under **研究简报**, add one top-level Notion heading 3 named **你可能关心**.
-Put a dedicated callout with the 🔎 emoji immediately after the heading. The
-recommendation run replaces the text inside this callout with the latest edition.
-If the first response differs from the expected text or links, the assistant
-reads the callout again before reporting a verification failure.
+Set `notion.focused_research_feed_data_source_id` to the dedicated **Focused
+Research Feed** data source. Give the Notion integration access to it and to
+**Ideas**. Keep **Title** (title), **Recommendation Date** (date), **Canonical
+URL** (URL), **Idea** (one-way relation to Ideas), **Why Read** (text) and
+**Stable ID** (text). Add **Article Ready** (checkbox) to that source in Notion.
+Keep **Stable ID** hidden in reading views and leave both sync properties to the
+assistant. Older leads remain available in the database without being converted
+into new articles.
 
-For a searchable history, set `notion.focused_research_feed_data_source_id` to the
-dedicated **Focused Research Feed** data source. Give the Notion integration
-access to that source and to **Ideas**. The archive uses **Title** (title),
-**Recommendation Date** (date), **Canonical URL** (URL), **Idea** (one-way relation
-to Ideas), **Why Read** (text), and **Stable ID** (text). Hide **Stable ID** in the
-reading view and leave its value in place for syncing.
+On the Dashboard, keep **今日精选** linked to the **Research Feed** Gallery.
+Under **研究简报**, add one top-level heading 3 named **你可能关心**. Immediately
+below it, link **Focused Research Feed** using Notion's **Feed** layout, or a Gallery
+with page cover previews. Filter **Article Ready** to checked, show **Idea**
+and **Why Read**, and sort **Recommendation Date** newest first.
+
+For an optional summary of the Shanghai edition date, selection counts and
+gaps, place a dedicated 🔎 callout directly between this heading and the view.
+Set `notion.focused_dashboard_page_id` to the Dashboard page ID and grant read
+and update access for the callout. When an inline database immediately follows
+the heading, the assistant skips the summary and continues Feed publication.
+Ambiguous or misplaced summaries produce a layout warning.
 
 1. On an active Idea such as one marked **Developing** or **Testing**, check
    **Daily Paper Watch**. Keep observations, methods, open problems and next
@@ -653,14 +695,23 @@ reading view and leave its value in place for syncing.
    in **Public Paper Topic**. Uncheck **Daily Paper Watch** to stop future searches.
 2. After the next deep or light run, open **研究简报 → 你可能关心** in Notion.
    To run it now, submit `uv run python -m assistant run recommend-papers --detach`.
-   Each result links to the original paper and Idea and gives one reason to read it.
+   Open an article to see how an original result bears on your Idea, the
+   experimental conditions, a comparison to try, and links to the paper and Idea.
    The console's **运行概览 → 你可能关心** shows the locally saved edition and offers
    **复制论文链接** for your usual Notion or Zotero capture workflow.
 
-Each Shanghai-calendar day uses up to two eligible Ideas, ordered by most recent edit,
-and shows zero to three papers in total. Recognized prior leads and indexed Research
-Feed publications are skipped. A completed edition with papers is reused for that
-day. If the edition is empty or failed, submit another run after changing a watch
+Each Shanghai-calendar day, the assistant follows up to two eligible Ideas, most
+recently edited first. It aims for **about five articles in total** across those
+Ideas. Set `runtime.recommendations.focused_target_count` (1–7) to adjust this
+independently of Research Feed. The reader alternates between Ideas in rounds
+of two candidates. A single Idea can use both turns. Once the edition reaches
+its target, the assistant finishes that round and stops. At the default setting,
+a sixth article can qualify in the same round as the fifth. Weak evidence can
+leave the edition short or empty. The safety limit across all settings is eight.
+
+Recognized prior leads and indexed Research Feed publications are skipped.
+A completed edition with papers is reused for that day. If the edition is empty
+or failed, submit another run after changing a watch
 or when planning or retrieval recovers. The edition date and message distinguish
 earlier results, no watches, no matches, and incomplete recommendations. Each selected
 paper has one row in the archive, with its original Shanghai edition date. The
@@ -668,19 +719,35 @@ archive preserves edits to existing rows and retries pending editions on the
 next recommendation run. Archive failures appear in the service log. A failed
 Dashboard update can be retried by another run on the same day.
 
-The local Recommender uses a bounded excerpt of the Idea to plan up to three
-distinct groups of public search terms. **Public Paper Topic** is searched first
-when supplied, and is available as a fallback if planning fails. The search
-adapters receive only validated keyword groups. The Idea notes and unpublished
-observations provide context for the Recommender and its local execution details.
-AMiner `rec5` is used when its key is configured. While the edition has room, the
-workflow searches arXiv for an Idea when the key is missing or rec5 yields no
-useful new lead. It shares up to
-four evidence reads per Idea and source across the search groups. A lead pairs an
-actual observation, method, problem or direction from the Idea with an excerpt
-from the paper's primary source. Planning and source errors can leave partial
-results. The broad Research Feed run continues independently. Keeping a lead is
-a manual action.
+When a watch needs a fresh search, the Codex Collector receives de-identified
+excerpts of the research record, its public search history and known papers.
+An optional **Public Paper Topic** provides a starting point. If the Idea
+has a **Project** or **Projects** relation to the configured Projects source,
+up to two linked active or planning research cards contribute their **研究进展**
+and **下一步** fields. No relation is required. In the same session, Codex
+chooses which research questions to pursue and formulates public queries for
+Web, arXiv and optional AMiner rec5. The local reader can also consider
+relevant Pool papers. Verified bibliographic records can return to that Pool.
+
+Each Idea has its own deep plan, recent queries and known papers. An unchanged
+watch reuses a successful batch by ISO week for Deep or day for Light. Running
+another mode or editing the watch can refresh that history even after articles
+have been saved for today. Per Idea, the reader can inspect up to
+`2 × (focused_target_count + 1)` candidates across all sources (12 by default). The reader checks the paper
+identity and locates a passage in the original paper or the authors' dedicated
+material. A publication list,
+third-party summary or abstract alone cannot qualify. The Recommender checks
+the passage against the watched Idea. Writer receives the public connection
+and original-source reading notes. It has no general web search for this task.
+When enabled, the Codex figure tool can inspect only the supplied arXiv paper.
+Publication adds the private Idea link.
+
+If evidence or writing falls short, the workflow tries further candidates
+within these limits. Open the Idea workflow's writing and edition steps in the
+console to inspect source gaps, omissions and artwork warnings. Completed
+articles and their artwork are stored locally for retry. Each eligible draft
+can incur separate writing and illustration calls. The broad Research Feed
+run continues independently.
 
 See [collection policy, public sources and costs](docs/research-collection.md),
 the [newspaper sequence diagram](docs/newspaper-sequence.md), and editable
@@ -791,6 +858,7 @@ src/assistant/
       collector/               acquisition briefs, saved directions and breadth-by-age policy
       discovery/               source candidates, quality provenance and identity
       evidence_reader/         accessible primary material and reading scope
+      pool_editor/             Chinese browsing text and catalog matching
       recommender/             rankings, assessments and edition reports
     data/
       sources/                 source snapshots, extraction and feedback queues
@@ -815,7 +883,7 @@ src/plugins/
   execution/                   matching capability, then provider
     direction_proposer/        TaskWorker specialization using its shared contract
     tools/                     arithmetic, original figure lookup and Illustrator delegation
-  recommendations/             collector, public source tools, evidence_reader and recommender providers
+  recommendations/             collector, public source tools, pool_editor, evidence_reader and recommender providers
     _shared/                   editorial policy shared within the newspaper
   data/                        sources, workbench, pool, Feed and publication providers
     publisher/notion/          accepted artifact and reading-brief writers
@@ -840,10 +908,10 @@ the reorganization neither migrates database rows nor clears workflow state.
 
 ### AMiner Daily Paper and Deep Research
 
-Set `aminer.api_key` in your local `config.yaml` and restart `assistant serve`. The local light Collector requests up to ten rec5 papers
-for its highest-priority search direction during `run recommend-papers-light`.
-The existing candidate limit, Pool classification, Codex evidence reading and Feed
-selection still apply. A rec5 failure appears in the source failures for the run.
+Set `aminer.api_key` in your local `config.yaml` and restart `assistant serve`.
+The default Codex Collector can choose `recommend_aminer` in either mode.
+The key enables rec5 recommendations. Check the collection step for actual
+source usage and failures. Collection never commissions a hosted report.
 
 With this credential the proposal router can also select **学术文献调研 · AMiner 沉思**.
 Review the proposed route in Workbench, approve it and run `process-workbench`

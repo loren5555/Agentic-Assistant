@@ -212,7 +212,8 @@ class Collector:
         fill_reports(reports, candidates)
         self.logger.info("Local collection completed: candidates=%d source_failures=%d.", len(candidates), len(failures))
         return CollectionResult(
-            mode=request.mode, directions=executed, failures=failures,
+            mode=request.mode, purpose=getattr(request, "purpose", "exploration"),
+            directions=executed, failures=failures,
             discovery=DiscoveryResult(
                 candidates=candidates, notes=notes, source_failures=failures,
                 column_reports=reports, process=process,

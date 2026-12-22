@@ -44,8 +44,9 @@ runtime:
   recommendations:
     # Manage research directions in Notion under Assistant / Recommendation Tags.
     pool_size: 100
-    minimum_count: 5
-    selected_count: 10
+    focused_target_count: 5  # Daily aim across all watched Ideas, independent of Research Feed.
+    minimum_count: 10  # Soft daily Research Feed target. Fewer qualified articles are fine.
+    selected_count: 12  # Hard cap including extras from the final screening batch.
     reading_budget: 15
     coverage_days: 90
     ages:
@@ -57,10 +58,11 @@ runtime:
       three_years: 0.15
       older: 0.15
     collector:
-      deep_provider: codex
-      light_provider: local
+      deep_provider: codex  # Exploration and historical runs. New watches always use Codex.
+      light_provider: codex  # Same provider scope as deep_provider.
       deep_weekday: 6
-      max_queries: 6
+      max_queries: 6  # Light session, including targeted refills.
+      deep_max_queries: 20
       max_candidates: 40
       context_pool_size: 30
       frontier_days: 90
@@ -119,7 +121,8 @@ local:
 codex:
   illustrator_model: gpt-6.3-astra
   illustrator_effort: high
-  illustrator_timeout_seconds: 300
+  illustrator_timeout_seconds: 600  # One commission, including any public reference lookup.
+  illustration_budget_seconds: 3600  # Shared allowance for all commissions, verification and review.
   router_model: gpt-6-luna
   router_effort: low
   timeout_seconds: 120
@@ -147,7 +150,10 @@ codex:
   experiment_timeout_seconds: 3600
   discovery_model: gpt-6.3-astra
   discovery_effort: high
-  discovery_timeout_seconds: 600
+  discovery_timeout_seconds: 5400  # Legacy Discovery and historical topic-extraction replays only.
+  collector_timeout_seconds: 600  # One session per watch including context, Web and MCP searches.
+  collector_light_effort: medium
+  collector_deep_effort: high
   discovery_max_candidates: 60
   discovery_recent_days: 7
   evidence_model: gpt-6-luna

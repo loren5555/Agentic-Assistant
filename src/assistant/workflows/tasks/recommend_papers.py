@@ -23,8 +23,10 @@ import json
 from dbos import DBOS, DBOSConfiguredInstance
 
 from assistant.components.recommendations.discovery.identity import candidate_identity
+from assistant.components.recommendations.tracking import paper_keys
 from assistant.components.recommendations.collector.policy import coverage_table, balanced_order
 from assistant.workflows.steps import collect_research as collection_steps
+from assistant.workflows.steps import track_research as tracking_steps
 from assistant.workflows.tasks import focused_papers as focused_tasks
 from assistant.workflows.tasks import research_newspaper as newspaper_tasks
 from assistant.components.data.discovery_pool.models import DiscoveryEntry
@@ -36,7 +38,9 @@ from assistant.components.recommendations.recommender.policy import (
     COLUMN_PURPOSES, column_order, has_substantive_evidence,
 )
 from assistant.components.recommendations.discovery.models import DiscoveryResult, PaperCandidate, ResearchInterest
-from assistant.components.recommendations.evidence_reader.models import PaperEvidence, resolved_candidate
+from assistant.components.recommendations.evidence_reader.models import (
+    PaperEvidence, is_primary_evidence_url, resolved_candidate,
+)
 from assistant.runtime.index import WorkIndex
 from assistant.runtime.services import Services
 from logger import get_logger, trace_call
@@ -103,6 +107,14 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
     should_refresh_focused_papers = focused_tasks.should_refresh_focused_papers
     read_focused_topics = focused_tasks.read_focused_topics
     read_focused_ideas = focused_tasks.read_focused_ideas
+    tracking_batch = tracking_steps.tracking_batch
+    extract_tracking_topics = tracking_steps.extract_tracking_topics
+    tracking_brief = tracking_steps.tracking_brief
+    collect_tracking = tracking_steps.collect_tracking
+    save_tracking_history = tracking_steps.save_tracking_history
+    read_tracking_pool = tracking_steps.read_tracking_pool
+    rank_tracking = tracking_steps.rank_tracking
+    store_tracking_pool = tracking_steps.store_tracking_pool
     plan_focused_queries = focused_tasks.plan_focused_queries
     search_focused_topic = focused_tasks.search_focused_topic
     search_focused_group = focused_tasks.search_focused_group
@@ -110,6 +122,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
     read_focused_evidence = focused_tasks.read_focused_evidence
     assess_focused_paper = focused_tasks.assess_focused_paper
     assess_focused_idea_paper = focused_tasks.assess_focused_idea_paper
+    write_focused_article = focused_tasks.write_focused_article
     save_focused_papers = focused_tasks.save_focused_papers
     sync_focused_dashboard = focused_tasks.sync_focused_dashboard
     sync_focused_research_feed = focused_tasks.sync_focused_research_feed
@@ -160,41 +173,38 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
         )
         context = self._assessment_context([*interests, edition_policy], report)
         budget = self.settings.reading_budget
+        cap = min(self.settings.selected_count, sum(self.maxima[column] for column in columns))
+        target = min(max(self.settings.minimum_count, len(columns)), cap)
         # Preserve one initial look per enabled column before reserving refill reads.
         reserved = min(len(columns), max(0, budget - len(columns)), max(1, budget // 3)) if not self.demo else 0
         ranked = await self._rank_for_edition(candidates, columns, interests, day, report) if columns else []
-        await self._screen(ranked, budget - reserved, day, context, report, screening)
-        await self._fill_columns(columns, screening.qualified, entries, counts, day, report)
-
-        missing = [column for column in columns if not counts[column]]
-        if (missing and not self.demo and report.reading_attempts < budget
-                and len(report.selected) < self.settings.selected_count):
-            supplemental = await self._supplement(day, interests, missing, report)
-            context = self._assessment_context([*interests, edition_policy], report)
-            if supplemental:
-                entries = self.refresh_pool(supplemental, day)
-                report.pool_count = len(entries)
-                supplemental_ids = {candidate_identity(candidate) for candidate in supplemental}
-                fresh = [candidate for candidate in self._available_candidates(entries)
-                         if candidate_identity(candidate) in supplemental_ids
-                         and candidate_identity(candidate) not in screening.examined]
-                if fresh:
-                    fresh = await self._rank_for_edition(fresh, missing, interests, day, report)
-                    await self._screen(fresh, budget, day, context, report, screening)
-                    await self._fill_columns(missing, screening.qualified, entries, counts, day, report)
-                else:
-                    for column in missing:
-                        report.columns[column].notes.append("补采未带来尚未检查且可用的新候选。")
-
-        if report.reading_attempts < budget and len(report.selected) < self.settings.selected_count:
-            await self._screen(ranked, budget, day, context, report, screening)
+        limit = min(budget - reserved, target)
+        missing = columns
+        while columns:
+            await self._screen(ranked, limit, day, context, report, screening)
             await self._fill_columns(columns, screening.qualified, entries, counts, day, report)
-        for recommendation in screening.qualified:
-            if len(report.selected) >= self.settings.selected_count:
+            missing = [column for column in columns if not counts[column]]
+            if not missing:
+                await self._publish_remaining(screening.qualified, entries, counts, day, report, cap)
+            if len(report.selected) >= target or report.reading_attempts >= budget:
                 break
-            category = recommendation.assessment.category
-            if counts[category] < self.maxima[category]:
-                await self._publish_one(recommendation, entries, counts, day, report)
+
+            ranked = [candidate for candidate in ranked if candidate_identity(candidate) not in screening.examined]
+            if not self.demo and report.supplemental_discovery is None and (missing or not ranked):
+                requested = missing or [column for column in columns if counts[column] < self.maxima[column]]
+                entries, fresh = await self._refill(day, interests, requested, entries, screening, report)
+                ranked = fresh + ranked
+                context = self._assessment_context([*interests, edition_policy], report)
+            if not ranked:
+                break
+            # Review one more round across columns. Keep strong results from the
+            # round that meets the target without starting a round to reach the cap.
+            limit = min(budget, report.reading_attempts + len(columns))
+
+        if missing:
+            # Extra reads for a persistently missing column should not swell
+            # the edition with repeated coverage from the other columns.
+            await self._publish_remaining(screening.qualified, entries, counts, day, report, target)
 
         for column in CATEGORIES:
             if self.maxima[column] <= 0:
@@ -267,6 +277,21 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
         report.supplemental_discovery = discovery
         report.source_failures.update({f"refill:{key}": reason for key, reason in discovery.source_failures.items()})
         return discovery.candidates
+
+    async def _refill(self, day, interests, columns, entries, screening, report):
+        """Prioritize fresh leads for gaps without losing the remaining Pool shortlist."""
+        supplemental = await self._supplement(day, interests, columns, report)
+        if supplemental:
+            entries = self.refresh_pool(supplemental, day)
+            report.pool_count = len(entries)
+            supplemental_ids = {candidate_identity(candidate) for candidate in supplemental} - screening.examined
+            fresh = [candidate for candidate in self._available_candidates(entries)
+                     if candidate_identity(candidate) in supplemental_ids]
+            if fresh:
+                return entries, await self._rank_for_edition(fresh, columns, interests, day, report)
+        for column in columns:
+            report.columns[column].notes.append("补采未带来尚未检查且可用的新候选。")
+        return entries, []
 
     async def _screen(self, candidates, limit, day, context, report, screening):
         for candidate in candidates:
@@ -369,6 +394,15 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
                     if await self._publish_one(recommendation, entries, counts, day, report):
                         break
 
+    async def _publish_remaining(self, qualified, entries, counts, day, report, limit):
+        """Use already assessed articles once each column has had a chance."""
+        for recommendation in qualified:
+            if len(report.selected) >= limit:
+                break
+            category = recommendation.assessment.category
+            if counts[category] < self.maxima[category]:
+                await self._publish_one(recommendation, entries, counts, day, report)
+
     async def _publish_one(self, recommendation, entries, counts, day, report) -> bool:
         candidate = recommendation.candidate
         category = recommendation.assessment.category
@@ -441,10 +475,11 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
                 ordered.append(known.pop(identity))
         ordered.extend(known.values())
         counts = self.index.coverage_counts(day, self.settings.coverage_days)
-        cells = coverage_table(self.settings.exploration, self.settings.ages, counts, self.settings.selected_count)
+        cells = coverage_table(self.settings.exploration, self.settings.ages, counts, self.settings.minimum_count)
         balanced = balanced_order(ordered, cells, day)
-        self.logger.info("Pool shortlist prepared: available=%d reading_budget=%d selected_limit=%d.",
-                         len(candidates), self.settings.reading_budget, self.settings.selected_count)
+        self.logger.info("Pool shortlist prepared: available=%d reading_budget=%d target=%d selected_limit=%d.",
+                         len(candidates), self.settings.reading_budget, self.settings.minimum_count,
+                         self.settings.selected_count)
         return balanced
 
     @DBOS.step(name="ResearchWorkflows.mark_selected")
@@ -473,7 +508,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
     @DBOS.step(name="ResearchWorkflows.read")
     @trace_call("step", "read")
     async def read(self, candidate: PaperCandidate) -> PaperEvidence:
-        """Checkpoint one primary-source retrieval.
+        """Checkpoint one primary reading for both assessment and writing.
 
         Args:
             candidate: Source identity to retrieve.
@@ -490,7 +525,8 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
         try:
             if prepared is None:
                 raise ValueError("Independent primary source or a usable title required")
-            evidence = await self.services.evidence.read(prepared)
+            evidence = await self.services.evidence.read(prepared, for_writing=True)
+            evidence.writing_read = "initial"
         except Exception as error:
             evidence = PaperEvidence(primary_source=False, full_text=False, text="", source_url="",
                                      failure=f"{type(error).__name__}: {error}",
@@ -555,6 +591,8 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
                     extra={"details": {'candidate': candidate.id}},
                 )
                 return previous["page_id"]
+        if self.index.focused_seen(paper_keys(candidate)):
+            return "Previously published in Focused Research Feed"
         url = self.services.feed.find_existing(candidate)
         self.logger.info(
             'Historical Feed lookup completed: duplicate=%s.',
@@ -566,26 +604,38 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
     @DBOS.step(name="ResearchWorkflows.prepare_article")
     @trace_call("step", "prepare_article")
     async def prepare_article(self, recommendation: Recommendation) -> PaperEvidence:
+        """Reuse substantive writing notes or attempt one expansion of limited or legacy evidence."""
         original = recommendation.evidence
+        candidate = recommendation.candidate
+        if (getattr(original, "writing_read", None) == "initial"
+                and original.primary_source and original.text.strip()
+                and is_primary_evidence_url(original.source_url)
+                and has_substantive_evidence(original) and original.summary.strip()):
+            self.logger.info("Reusing assessed primary reading for writing: title=%r.", candidate.title)
+            return original.model_copy(update={"writing_read": "reused"})
+
+        self.logger.info("Expanding limited or legacy reading for writing: title=%r.", candidate.title)
+        fallback = original.model_copy(update={"writing_read": "fallback"})
         try:
-            evidence = await self.services.evidence.read(recommendation.candidate, for_writing=True)
+            evidence = await self.services.evidence.read(candidate, for_writing=True)
         except Exception as error:
-            return original.model_copy(update={"limitations": [*original.limitations,
-                                        f"扩展阅读失败（{type(error).__name__}）。"]})
-        if not evidence.primary_source or not evidence.text.strip():
-            return original.model_copy(update={"limitations": [*original.limitations,
-                                    evidence.failure or "扩展阅读未能取得可读的一手材料。"]})
+            fallback.limitations = [*original.limitations, f"扩展阅读失败（{type(error).__name__}）。"]
+            return fallback
+        if not evidence.primary_source or not evidence.text.strip() or not is_primary_evidence_url(evidence.source_url):
+            fallback.limitations = [*original.limitations, evidence.failure or "扩展阅读未能取得可读的一手材料。"]
+            return fallback
         if original.full_text and not evidence.full_text:
-            return original
+            return fallback
         if getattr(original, "evidence_depth", None) == "substantive" and not (
             evidence.full_text or getattr(evidence, "evidence_depth", None) == "substantive"
         ):
-            return original
+            return fallback
         if recommendation.assessment.category == "Exceptional Event" and evidence.source_url != original.source_url:
-            return original
-        return evidence.model_copy(update={"resolved_source": (
-            getattr(original, "resolved_source", None) or getattr(evidence, "resolved_source", None)
-        )})
+            return fallback
+        return evidence.model_copy(update={
+            "writing_read": "expanded",
+            "resolved_source": getattr(original, "resolved_source", None) or getattr(evidence, "resolved_source", None),
+        })
 
     @DBOS.step(name="ResearchWorkflows.write_feed")
     @trace_call("step", "write_feed")
@@ -655,6 +705,23 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
         )
         return receipt
 
+    def _edition_targets(self, report: RecommendationRun) -> dict:
+        """Distinguish configured limits from the soft daily aim and explain any shortfall."""
+        target = self.settings.minimum_count
+        budget = self.settings.reading_budget
+        shortfall = ""
+        if not report.demo and len(report.published) < target:
+            if report.pending_recovery:
+                shortfall = "仍有条目待恢复。"
+            elif all(len(report.columns[column].published) >= self.maxima[column] for column in CATEGORIES):
+                shortfall = "各栏均已达到发布上限或停用。"
+            elif report.reading_attempts >= budget:
+                shortfall = f"已用完 {budget} 个候选的阅读额度。"
+            else:
+                shortfall = "可用候选中能通过审核并成稿的条目不足。"
+        return {"target_count": target, "selection_limit": self.settings.selected_count,
+                "reading_budget": budget, "shortfall_reason": shortfall}
+
     @DBOS.step(name="ResearchWorkflows.save_report")
     @trace_call("step", "save_report")
     async def save_report(self, day: str, report: RecommendationRun) -> dict:
@@ -679,7 +746,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
             "selected_count": len(report.selected),
             "published_count": len(report.published),
             "pending_count": len(report.pending_recovery),
-            "target_count": self.settings.minimum_count,
+            **self._edition_targets(report),
             "reading_attempts": report.reading_attempts,
             "active_topics": self._active_topics(report),
             "source_failures": report.source_failures,
@@ -696,6 +763,7 @@ class RecommendationWorkflows(DBOSConfiguredInstance):
                 reports write only the file so retry does not shift step numbers.
         """
         data = report_data(report.model_dump(mode="json"))
+        data.update(self._edition_targets(report))
         if record_event:
             await DBOS.set_event_async("report", data)
         reports = self.directory / "recommendations"

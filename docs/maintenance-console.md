@@ -38,14 +38,26 @@ reads saved records when you open a trace.
 The console's **你可能关心** reads the last saved focused edition. It shows the Shanghai edition
 date, marks earlier editions **往期**, and identifies source failures. Open a paper
 or its Idea from the card, or copy the paper link to your capture workflow.
-[Set up the Notion Dashboard and Idea watches](../README.md#follow-an-idea-for-focused-paper-leads).
+[Set up the Notion Dashboard and Idea watches](../README.md#follow-an-idea-for-focused-research-articles).
 
 In an execution of daily recommendations, **确定本次检索重点** shows the recorded interests,
-coverage gaps and search directions. The Idea planning and search steps show the Idea titles,
-public keywords, and which sources found candidates, returned empty results, failed, or were
-skipped. **保存 Idea 论文简报** shows the papers that made it into the saved edition and why
-any remaining source searches were skipped. Older executions show the details available in
-their saved checkpoints, with gaps marked as unrecorded.
+coverage gaps and search directions. **Pool Editor** prepares Chinese browsing
+text and matches directions to the tag catalog. **Recommender** ranks candidates
+and assesses evidence. **Evidence Reader** supplies material for both assessment
+and writing. **准备推荐文章的写作证据** reports whether it reused the first reading,
+obtained more evidence or kept the first reading after an unsuccessful attempt.
+
+For each watched Idea, **检查可复用的追踪结果**
+indicates whether the assistant reused a previous search. **确定主线追踪范围**
+shows the optional public topic and prior searches. **追踪 Idea 的研究进展**
+shows the Idea title, mode, reported public queries, channels, candidates and
+failures. These reports omit the private research excerpts. **保存 Idea 论文简报**
+lists previously recommended and already processed papers under **正常跳过的重复候选**,
+separately from evidence gaps and failed stages. **核验 Notion 简报** distinguishes
+a verified summary, an optional summary skipped for an inline database and a
+failed update. **同步简报归档** reports Feed publication separately.
+Executions that used a separate
+topic extraction or planning step still show that step from saved checkpoints.
 
 ## Arrange daily jobs
 

@@ -17,11 +17,14 @@ class DemoEvidenceReader:
     """Read tiny fixture text rather than pretending to retrieve a paper."""
 
     @trace_call("component", "recommendations.read")
-    async def read(self, candidate: PaperCandidate, *, for_writing: bool = False) -> PaperEvidence:
+    async def read(self, candidate: PaperCandidate, *, for_writing: bool = False,
+                   focused: bool = False) -> PaperEvidence:
         """Retrieve the known fixture or an explicit source failure.
 
         Args:
             candidate: Synthetic source identity.
+            for_writing: Prepare source notes for a standalone article.
+            focused: Require the original passage and its location for a watched Idea.
 
         Returns:
             Fixture evidence with completeness metadata.

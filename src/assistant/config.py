@@ -58,15 +58,24 @@ class ProviderSettings(BaseModel):
 
 
 class CollectorSettings(BaseModel):
-    """Bound weekly exploration and daily source collection costs."""
+    """Configure acquisition intensity for exploration and tracking."""
 
     deep_provider: str = "codex"
-    light_provider: str = "local"
+    light_provider: str = "codex"
     deep_weekday: int = Field(default=6, ge=0, le=6)
     max_queries: int = Field(default=6, ge=1, le=20)
+    deep_max_queries: int = Field(default=20, ge=1, le=20)
     max_candidates: int = Field(default=40, ge=1, le=100)
     context_pool_size: int = Field(default=30, ge=1, le=100)
     frontier_days: int = Field(default=90, ge=1)
+
+    def query_budget(self, mode: str) -> int:
+        """Return the shared Web and scholarly search allowance for one session."""
+        if mode == "light":
+            return self.max_queries
+        if mode == "deep":
+            return self.deep_max_queries
+        raise ValueError(f"Unknown collection mode: {mode}")
 
 
 class RecommendationSettings(BaseModel):
@@ -74,15 +83,17 @@ class RecommendationSettings(BaseModel):
 
     Attributes:
         pool_size: Recent visible cache capacity; explicit likes are preserved.
-        minimum_count: Preferred minimum selected entries when qualified supply allows.
+        focused_target_count: Preferred daily article count across watched Ideas.
+        minimum_count: Soft daily Research Feed target guiding screening and refill.
         selected_count: Hard maximum selected entries in a daily edition.
         reading_budget: Maximum shortlisted candidates to read per edition.
         exploration: Long-term target weights across core and exploratory fields.
     """
 
     pool_size: int = Field(default=100, ge=10, le=500)
-    minimum_count: int = Field(default=5, ge=1, le=10)
-    selected_count: int = Field(default=10, ge=1, le=10)
+    focused_target_count: int = Field(default=5, ge=1, le=7)
+    minimum_count: int = Field(default=10, ge=1, le=12)
+    selected_count: int = Field(default=12, ge=1, le=12)
     reading_budget: int = Field(default=15, ge=1, le=50)
     exploration: dict[str, float] = Field(default_factory=lambda: {
         "Core": .4, "Broader": .3, "Neighboring": .2, "Cross-disciplinary": .1,
@@ -103,7 +114,9 @@ class RecommendationSettings(BaseModel):
             if set(weights) != set(names) or any(v < 0 for v in weights.values()) or sum(weights.values()) <= 0:
                 raise ValueError(f"Distribution must contain nonnegative weights for {names}, with a positive total")
         if self.minimum_count > self.selected_count:
-            raise ValueError("minimum_count cannot exceed selected_count")
+            if "minimum_count" in self.model_fields_set:
+                raise ValueError("minimum_count cannot exceed selected_count")
+            self.minimum_count = self.selected_count
         return self
 
 
@@ -253,6 +266,12 @@ def merged_config(path: Path, overrides: dict) -> dict:
     # start unrequested jobs, including when an operator explicitly chooses {}.
     plan = schedule_plan(path, overrides, defaults)
     defaults["runtime"].pop("schedules", None)
+
+    # A legacy cap alone also bounds the inherited target. Keep explicit
+    # target/cap conflicts distinguishable during RecommendationSettings validation.
+    recommendations = overrides.get("runtime", {}).get("recommendations", {})
+    if isinstance(recommendations, dict) and "selected_count" in recommendations:
+        defaults["runtime"]["recommendations"].pop("minimum_count", None)
 
     # The legacy calculator selection remains authoritative without tools.worker.
     local = overrides.get("local")

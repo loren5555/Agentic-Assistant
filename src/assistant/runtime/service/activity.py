@@ -56,16 +56,24 @@ STEPS = {
     "apply_reconciliation": ("处理反馈并更新来源", "Reconciler"), "save_error": ("记录执行错误", "Workbench"),
     "read_preferences": ("读取推荐方向", "Recommendation Tags"), "read_interests": ("读取研究兴趣", "Research Interests"),
     "collection_brief": ("确定本次检索重点", "Collector"), "collect": ("收集研究候选", "Collector"),
-    "prepare_candidate": ("整理单条推荐候选", "Recommender"), "source_matches": ("核验来源版本", "Resolver"),
+    "prepare_candidate": ("整理单条推荐候选", "Pool Editor"), "source_matches": ("核验来源版本", "Resolver"),
     "resolve_source_change": ("评估来源变更", "Resolver"), "open_resolution": ("提交待裁决事项", "Workbench"),
     "apply_resolution": ("应用人工裁决", "Resolver"), "finish_resolution": ("完成裁决", "Workbench"),
-    "discover": ("搜索研究候选", "Discovery"), "prepare_pool_display": ("整理候选与研究方向", "Recommender"),
+    "discover": ("搜索研究候选", "Discovery"), "prepare_pool_display": ("整理候选与研究方向", "Pool Editor"),
     "refresh_pool": ("更新发现池", "Discovery Pool"), "rank": ("选择精读候选", "Recommender"),
     "read": ("阅读研究证据", "Evidence Reader"), "assess": ("评估推荐价值", "Recommender"),
     "publish": ("发布每日推荐", "Research Feed"), "save_directions": ("保存后续检索方向", "Collector"),
     "save_report": ("汇总每日推荐四栏工作", "Recommender"),
     "read_focused_ideas": ("读取正在跟踪的 Idea", "Notion Ideas"),
     "plan_focused_queries": ("整理 Idea 的检索主题", "Recommender"),
+    "extract_tracking_topics": ("提取 Idea 的公开主题", "Collector"),
+    "tracking_brief": ("确定主线追踪范围", "Collector"),
+    "tracking_batch": ("检查可复用的追踪结果", "Collector"),
+    "collect_tracking": ("追踪 Idea 的研究进展", "Collector"),
+    "save_tracking_history": ("保存主线检索记录", "Collector"),
+    "read_tracking_pool": ("读取发现池中的主线候选", "Discovery Pool"),
+    "rank_tracking": ("按主线主题排列候选", "Recommender"),
+    "store_tracking_pool": ("将主线书目合入发现池", "Discovery Pool"),
     "search_focused_group": ("检索 Idea 的相关论文", "AMiner / arXiv"),
     "read_focused_evidence": ("阅读相关论文证据", "Evidence Reader"),
     "assess_focused_idea_paper": ("判断论文对 Idea 的帮助", "Recommender"),
@@ -73,15 +81,21 @@ STEPS = {
     "search_focused_topic": ("检索问题的相关论文", "AMiner / arXiv"),
     "assess_focused_paper": ("判断论文对问题的帮助", "Recommender"),
     "should_refresh_focused_papers": ("检查今日 Idea 论文简报", "Idea 论文简报"),
+    "write_focused_article": ("撰写 Idea 研究短文", "Writer"),
     "save_focused_papers": ("保存 Idea 论文简报", "Idea 论文简报"),
     "sync_focused_dashboard": ("核验 Notion 简报", "Notion Dashboard"),
     "sync_focused_research_feed": ("同步简报归档", "Focused Research Feed"),
 }
+RECOMMENDATION_HIGHLIGHTS = (
+    "collection_brief", "collect", "save_report", "read_focused_ideas", "tracking_brief", "tracking_batch",
+    "collect_tracking", "save_tracking_history", "store_tracking_pool", "save_focused_papers",
+)
 TRACE_FIELDS = {
     "research_brainstorm": "process", "assess_brainstorm": "process",
     "plan_project_event": "process",
     "draft": "process", "execute": "process", "decide": "process", "select_action": "routing_process",
     "read": "process", "assess": "process", "discover": "process", "collect": "process",
+    "collect_tracking": "process",
 }
 EXECUTORS = {"run_experiment": "Codex 实验执行", "investigate_literature": "AMiner 沉思", "investigate_question": "Investigator", "plan": "Planner", "complete_task": "Task Worker",
              "answer_directly": "Codex 直接回答", "propose_direction": "Direction Proposer", "organize_material": "材料整理执行器"}
@@ -121,6 +135,8 @@ def describe(value):
     """Return readable lines only; storage keys and provider envelopes stay internal."""
     if isinstance(value, Unreadable):
         return ["此版本无法读取该历史结果。"]
+    if isinstance(value, TimeoutError):
+        return [clean(f"TimeoutError: {value}") or "执行超时"]
     if isinstance(value, BaseException):
         return [clean(str(value)) or "执行出错"]
     if isinstance(value, str):
@@ -170,7 +186,7 @@ def describe(value):
 def saved_process(step, obj):
     field = TRACE_FIELDS.get(step)
     trace = values(obj.get(field)) if field else {}
-    if step == "collect" and not trace:
+    if step in {"collect", "collect_tracking"} and not trace:
         trace = values(values(obj.get("discovery")).get("process"))
     return trace
 
@@ -402,11 +418,13 @@ def step_events(name, row, value, title, lines, error, stamp):
         return [event("feedback", "读取人工反馈", details, workflow, number, stamp, saved_url(value))] if details else []
     if name in {"read_sources", "read_source", "read_brainstorm_context", "read_preferences", "read_interests",
                 "read", "prepare_article", "organize_source", "read_project_context", "collect", "discover",
-                "read_focused_ideas", "read_focused_topics", "search_focused_group", "search_focused_topic", "read_focused_evidence"}:
+                "collect_tracking", "tracking_batch", "read_tracking_pool", "read_focused_ideas", "read_focused_topics",
+                "search_focused_group", "search_focused_topic", "read_focused_evidence"}:
         kind = "evidence"
     elif name in {"commission_source", "draft", "select_action", "decide", "assess", "assess_brainstorm",
                   "extract", "request_input", "open_resolution", "resolve_source_change", "compose_task",
-                  "plan_project_event", "collection_brief", "plan_focused_queries", "assess_focused_idea_paper", "assess_focused_paper"}:
+                  "plan_project_event", "collection_brief", "tracking_brief", "extract_tracking_topics", "rank_tracking",
+                  "plan_focused_queries", "assess_focused_idea_paper", "assess_focused_paper"}:
         kind = "decision"
     elif name in {"close_item", "acknowledge", "accept_plan", "apply_reconciliation", "apply_resolution",
                   "finish_resolution"}:
@@ -426,7 +444,7 @@ def step_events(name, row, value, title, lines, error, stamp):
 def invocation_module(step, component):
     roles = {"illustrator": "Illustrator", "writer": "Writer", "curator": "Curator", "router": "Router", "proposer": "Proposer",
              "investigator": "Investigator", "planner": "Planner", "evidence": "Evidence Reader",
-             "recommender": "Recommender", "experiment": "Codex 实验执行",
+             "recommender": "Recommender", "pool_editor": "Pool Editor", "collector": "Collector", "experiment": "Codex 实验执行",
              "project_steward": "Project Steward"}
     role = roles.get((component or "").split(".", 1)[0])
     return role or STEPS.get(step, ("", component or step or "Agent"))[1]
@@ -447,21 +465,33 @@ def merge_calls(fresh, older):
 
 def report_contexts(rows):
     """Use neighboring durable steps only when their workflow links the facts."""
-    contexts, idea_reads, planned = {}, {}, {}
+    contexts, idea_reads, planned, briefs = {}, {}, {}, {}
+    watches, current_watch = {}, {}
     by_id = {(row["workflow_uuid"], row["function_id"]): row for row in rows}
     for (owner, number), row in sorted(by_id.items()):
         name = short_name(row["function_name"])
         context = contexts[owner, number] = {}
-        if name == "collection_brief":
+        if name in {"collection_brief", "tracking_brief"}:
+            briefs[owner] = unpack(row["output"], row["serialization"])
             following = by_id.get((owner, number + 1))
             if following is not None and short_name(following["function_name"]) == "collect":
                 context["following"] = unpack(following["output"], following["serialization"])
+        if name in {"collect", "collect_tracking"}:
+            context["brief"] = briefs.get(owner)
         if short_name(row["workflow_name"]) != "focused_papers":
             continue
         if name == "read_focused_ideas":
             result = unpack(row["output"], row["serialization"])
             if isinstance(result, (tuple, list)) and result and isinstance(result[0], (tuple, list)):
                 idea_reads[owner] = (number, result[0])
+                watches[owner] = iter(result[0])
+        # Each watch starts with one batch check, including cache hits and failed searches.
+        if name == "tracking_batch":
+            watch = next(watches[owner], None) if owner in watches else None
+            current_watch[owner] = values(watch).get("idea")
+            briefs.pop(owner, None)
+        if name in {"tracking_batch", "tracking_brief", "collect_tracking", "save_tracking_history"}:
+            context["fallback_idea"] = current_watch.get(owner)
         if name == "plan_focused_queries":
             read_number, ideas = idea_reads.get(owner, (number, []))
             offset = number - read_number - 1
@@ -493,12 +523,15 @@ def activity(metadata, workflow_id):
                       ("JobWorkflows", "ProposalWorkflows", "ResearchWorkflows")
                       for name in STEPS for suffix in VERSIONS]
         marks = ",".join("?" for _ in operations)
+        highlights = [f"ResearchWorkflows.{name}" for name in RECOMMENDATION_HIGHLIGHTS]
+        priority_marks = ",".join("?" for _ in highlights)
         rows = db.execute(f"""{FAMILY}
-          SELECT o.rowid AS cursor, o.*, w.name AS workflow_name FROM operation_outputs o JOIN family f ON f.id=o.workflow_uuid
+          SELECT o.rowid AS cursor, o.*, w.name AS workflow_name
+          FROM operation_outputs o JOIN family f ON f.id=o.workflow_uuid
           JOIN workflow_status w ON w.workflow_uuid=f.id
           WHERE o.function_name IN ({marks})
-          ORDER BY (o.function_name <> 'ResearchWorkflows.save_report'), o.started_at_epoch_ms, o.rowid LIMIT 121""",
-                          [workflow_id,*operations]).fetchall()
+          ORDER BY (o.function_name NOT IN ({priority_marks})), o.started_at_epoch_ms, o.rowid LIMIT 121""",
+                          [workflow_id, *operations, *highlights]).fetchall()
         calls_by_step = {}
         checkpoint_keys = set()
         if attach_invocations(db, metadata):
@@ -523,6 +556,9 @@ def activity(metadata, workflow_id):
             step = business_step(stored, report_context=contexts[stored["workflow_uuid"], stored["function_id"]])
             owner = step["workflow"] = stored["workflow_uuid"]
             name = short_name(stored["function_name"])
+            if (name in {"collect", "save_report", "collection_brief", "save_directions"}
+                    and stored["completed_at_epoch_ms"] and stored["completed_at_epoch_ms"] < run["created_at"]):
+                step["subject"] = "复用历史记录" + (" · " + step["subject"] if step["subject"] else "")
             source_step = name in {"organize_source", "commission_source", "publish_manuscript", "brief_source", "publish_source_brief", "acknowledge", "read_source"}
             if stored["workflow_name"].startswith("ProposalWorkflows.") and (source_step or not step["subject"]):
                 if owner not in titles:
@@ -563,9 +599,9 @@ def activity(metadata, workflow_id):
                           "subject": item or source, "time": fresh[0]["time"], "checkpoint": checkpoint,
                           "calls": fresh, "call": None, "result": output, "error": errors, "events": [], "report": work})
         more_steps = len(rows) > 120 or len(captured) > 360 or len(steps) > 120
-        # Keep the edition report visible when many candidates produce more than 120 checkpoints.
-        summary_label = STEPS["save_report"][0]
-        steps.sort(key=lambda step: (step["action"] != summary_label, step["time"] or 0, step["number"]))
+        # Retain both collections and editions even when reading produces more than 120 steps.
+        labels = {STEPS[name][0] for name in RECOMMENDATION_HIGHLIGHTS}
+        steps.sort(key=lambda step: (step["action"] not in labels, step["time"] or 0, step["number"]))
         steps = sorted(steps[:120], key=lambda step: (step["time"] or 0, step["number"]))
         step_tree = business_step_tree(db, workflow_id, steps)
     args = workflow_args(row["inputs"], row["serialization"])

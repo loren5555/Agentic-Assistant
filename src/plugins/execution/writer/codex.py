@@ -62,17 +62,21 @@ class Writer:
             model = settings.feed_writer_model or model
             effort = settings.feed_writer_effort or effort
         web_search = settings.writer_web_search and request.web_search_allowed
+        sources = getattr(request, "figure_sources", []) if settings.writer_web_search else []
         tools = tuple(name for name in settings.tools.writer if can_illustrate(request)
-                      and (name != "read_figures" or web_search))
+                      and (name != "read_figures" or web_search or sources))
         instructions = manuscript_instructions(request.format, tools=tools, web_search=web_search)
         timeout = settings.writer_timeout_seconds
         options = {}
+        if "read_figures" in tools and sources:
+            options["figure_sources"] = sources
+            instructions += "\nOnly the arXiv papers and versions in figure_sources may be checked with read_figures."
         if "illustrate" in tools:
-            # Reserve one generation plus offline Firefox verification and startup.
-            # Extra figures and revisions share the same overall deadline.
+            # The MCP timeout covers one serial call, including Firefox and cleanup.
+            # Both Writer turns share a single wall-clock deadline.
             options["tool_timeout_sec"] = settings.illustrator_timeout_seconds + 45
             options["web_search"] = web_search
-            timeout += options["tool_timeout_sec"]
+            timeout += settings.illustration_budget_seconds
             options["illustrator"] = settings.model_dump(include={
                 "executable", "illustrator_model", "illustrator_effort", "illustrator_timeout_seconds",
             })
@@ -99,10 +103,10 @@ class Writer:
                     **codex_tools(list(tools), options),
                 )
                 if isinstance(draft, _FeedDraft):
-                    from plugins.execution.writer.feed import finish_visuals, select_visuals
+                    from plugins.execution.writer.feed import finish_visuals
 
-                    visuals = select_visuals(result, draft.content, draft.cover_marker, draft.cover_reason, Path(directory))
-                    await finish_visuals(result, visuals, Path(directory), settings, "illustrate" in tools, started + timeout)
+                    result = await finish_visuals(result, draft, request, settings, options, started + timeout)
+                    visuals = result.feed_visuals
                     for warning in visuals.illustration_failures + visuals.warnings:
                         self.logger.warning("Feed artwork: title=%r %s", request.title, warning)
         except asyncio.CancelledError:

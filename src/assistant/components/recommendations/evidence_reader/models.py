@@ -63,6 +63,13 @@ def _family_names(names: list[str]) -> set[str]:
     return {_normalized_name(tokens[-1]) for tokens in parts if tokens} - {""}
 
 
+def conflicting_authors(expected: list[str], observed: list[str]) -> bool:
+    """Detect a contradictory byline when both lists contain usable family names."""
+    expected_names = _family_names(expected)
+    observed_names = _family_names(observed)
+    return bool(expected_names and observed_names and expected_names.isdisjoint(observed_names))
+
+
 def _bibliographic_ids(url: str, doi: str = "") -> set[str]:
     record = PaperCandidate(id="", title="", url=url if is_public_web_url(url) else "", doi=doi)
     identifiers = {candidate_identity(record), candidate_identity(record.model_copy(update={"doi": ""}))}
@@ -179,6 +186,7 @@ class PaperEvidence(BaseModel):
         resolved_source: Verified original identity and date provenance when established.
         evidence_depth: Whether reading was limited to the abstract or included substantive material.
         summary: Reader-generated synopsis, kept separate from source excerpts.
+        writing_read: Workflow checkpoint indicating how article notes were obtained.
         limitations: Missing sections and unsupported claims the reader identified.
         process: Provider events and usage, attached after execution.
     """
@@ -200,6 +208,9 @@ class PaperEvidence(BaseModel):
     discussion_limitations: list[str] = Field(default_factory=list)
     resolved_source: ResolvedSource | None = None
     evidence_depth: Literal["abstract", "substantive"] | None = None
+    writing_read: SkipJsonSchema[Literal["initial", "reused", "expanded", "fallback"] | None] = Field(
+        default=None, exclude=True,
+    )
 
 
 def resolved_candidate(candidate: PaperCandidate, evidence: PaperEvidence) -> PaperCandidate:

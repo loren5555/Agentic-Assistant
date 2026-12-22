@@ -1,1 +1,1 @@
-"""Implement budgeted weekly Codex and daily local research acquisition."""
+"""Implement budgeted exploration and tracking with shared scholarly tools."""

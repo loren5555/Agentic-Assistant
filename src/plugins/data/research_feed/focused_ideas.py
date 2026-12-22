@@ -16,6 +16,8 @@ from plugins._shared.notion.schema import ensure_checkbox, ensure_rich_text
 from plugins.coordination.brainstorm.notion import (
     ACTIVE_STATES, NOTE_FIELDS, QUESTION_FIELDS, excerpt, field_or_section, is_active,
 )
+from plugins.data.project_steward.cards import NEXT, PROGRESS
+from plugins.data.project_steward.links import uuid
 from plugins.data.sources.notion import plain_text
 
 
@@ -78,6 +80,7 @@ class FocusedIdeas:
     def __init__(self, options) -> None:
         self.token = options.get("token", "")
         self.data_source_id = options.get("ideas_data_source_id", "")
+        self.projects_id = uuid(options.get("projects_data_source_id"))
 
     def initialize_schema(self) -> None:
         if self.data_source_id:
@@ -121,6 +124,11 @@ class FocusedIdeas:
             fields = client.data_sources.retrieve(data_source_id=self.data_source_id)["properties"]
             if WATCH not in fields:
                 return [], False
+            relations = [
+                name for name in ("Project", "Projects")
+                if self.projects_id and fields.get(name, {}).get("type") == "relation"
+                and uuid(fields[name]["relation"].get("data_source_id")) == self.projects_id
+            ]
             params = {
                 "data_source_id": self.data_source_id,
                 "page_size": 25,
@@ -132,7 +140,7 @@ class FocusedIdeas:
             while True:
                 batch = client.data_sources.query(**params)
                 for page in batch["results"]:
-                    context, missing_notes = self._idea_context(client, page)
+                    context, missing_notes = self._idea_context(client, page, relations)
                     incomplete |= missing_notes
                     if context is not None:
                         ideas.append(context)
@@ -142,8 +150,35 @@ class FocusedIdeas:
                     return ideas, incomplete
                 params["start_cursor"] = batch["next_cursor"]
 
-    @staticmethod
-    def _idea_context(client, page: dict) -> tuple[FocusedIdeaContext | None, bool]:
+    def _project_fields(self, client, props, relations) -> tuple[dict[str, str], bool]:
+        """Read just the Gallery fields of up to two explicitly linked research projects."""
+        linked = dict.fromkeys(
+            page_id for name in relations for ref in props.get(name, {}).get("relation", [])
+            if (page_id := uuid(ref.get("id")))
+        )
+        fields = {}
+        incomplete = False
+        for index, page_id in enumerate(list(linked)[:2], start=1):
+            try:
+                page = client.pages.retrieve(page_id=page_id)
+                if (page.get("archived") or page.get("in_trash")
+                        or uuid(page["parent"].get("data_source_id")) != self.projects_id):
+                    continue
+                card = page["properties"]
+                if ((card.get("Type", {}).get("select") or {}).get("name") != "Research"
+                        or (card.get("Status", {}).get("select") or {}).get("name") not in {"Active", "Planning"}):
+                    continue
+                for name in (PROGRESS, NEXT):
+                    prop = card.get(name, {})
+                    if prop.get("type") == "rich_text" and (text := _record_text(plain_text(prop))):
+                        fields[f"project {index} {name}"] = text[:120]
+            except Exception as exc:
+                logger.warning("Could not read a watched Idea's linked project card: %s.", type(exc).__name__)
+                incomplete = True
+        return fields, incomplete
+
+    def _idea_context(self, client, page: dict, relations=()) -> tuple[FocusedIdeaContext | None, bool]:
+        """Keep project cards inside the private record of an active, opted-in Idea."""
         props = page["properties"]
         if not props.get(WATCH, {}).get("checkbox") or not is_active(page, active_states=FOCUSED_ACTIVE_STATES):
             return None, False
@@ -170,6 +205,9 @@ class FocusedIdeas:
         except Exception as exc:
             logger.warning("Could not read a watched Idea's page notes: %s.", type(exc).__name__)
             body, missing_notes = "", True
+        project_fields, incomplete = self._project_fields(client, props, relations)
+        fields.update(project_fields)
+        missing_notes |= incomplete
         if not (body or fields or public_topic):
             return None, missing_notes
         context = FocusedIdeaContext(

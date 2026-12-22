@@ -7,12 +7,12 @@ from secrets import token_hex
 from typing import Literal
 
 from assistant.components.execution.illustrator.models import (
-    IllustrationRequest, decode_preview_png,
+    MAX_ILLUSTRATION_CALLS, MAX_ILLUSTRATIONS, IllustrationRequest, decode_preview_png,
 )
 from logger import get_logger
 from .attachments import Attachment, AttachmentError, VerifiedFigure, prepare
 
-MAX_CALLS = 4
+MAX_CALLS = MAX_ILLUSTRATION_CALLS
 _CALLS_FILE = "illustration-calls.json"
 logger = get_logger("plugins.execution.tools.illustrate")
 
@@ -26,6 +26,12 @@ def call_outcomes(directory: Path) -> list[str]:
     if not isinstance(outcomes, list) or not all(isinstance(value, str) for value in outcomes):
         raise ValueError("Invalid illustration call record")
     return outcomes
+
+
+def commissioned_ids(directory: Path) -> list[str]:
+    """List successful commissions across Writer turns, including omitted figures."""
+    return sorted(path.stem.removeprefix("illustration-") for path in directory.glob("illustration-*.json")
+                  if path.name != _CALLS_FILE)
 
 
 def diagnosis(error: Exception) -> str:
@@ -68,9 +74,11 @@ def register_tools(server, directory: Path, options: dict, *, web_search: bool =
 
     illustrator = Illustrator(options)
     lock = asyncio.Lock()
+    # A supplementary review can add figures, but cannot overwrite the first draft.
+    previous = len(commissioned_ids(directory))
     retained = set()
-    remaining = MAX_CALLS
-    outcomes = []
+    outcomes = call_outcomes(directory)
+    remaining = MAX_CALLS - len(outcomes)
 
     def record(reason: str) -> None:
         """Save only sanitized outcomes for the Writer, including failed revisions."""
@@ -101,11 +109,13 @@ def register_tools(server, directory: Path, options: dict, *, web_search: bool =
         """
         nonlocal remaining
         async with lock:
+            if remaining <= 0:
+                return CallToolResult(isError=True, content=[TextContent(
+                    text="Illustration budget exhausted. Use verified figures or prose.",
+                )])
+            remaining -= 1
             outcomes.append("")
             record("制图未完成")
-            if remaining <= 0:
-                return failure("request", "Illustration budget exhausted. Use verified figures or prose")
-            remaining -= 1
             if not commission.strip():
                 return failure("request", "Describe what the reader should understand")
             figure_id = "f" + token_hex(4)
@@ -115,8 +125,8 @@ def register_tools(server, directory: Path, options: dict, *, web_search: bool =
                     figure_id = materials.revision.id
                     if figure_id not in retained:
                         return failure(figure_id, "Use an illustration marker from this session")
-                elif len(retained) >= 2:
-                    return failure(figure_id, "At most two figures. Attach a preview to revise")
+                elif previous + len(retained) >= MAX_ILLUSTRATIONS:
+                    return failure(figure_id, f"At most {MAX_ILLUSTRATIONS} figures. Attach a preview to revise")
                 request = IllustrationRequest(
                     id=figure_id, purpose=(materials.revision.purpose if materials.revision
                                            else commission.strip().splitlines()[0][:160]),

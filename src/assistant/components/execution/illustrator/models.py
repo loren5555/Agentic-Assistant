@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 FigureId = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")]
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+MAX_ILLUSTRATIONS = 7
+MAX_ILLUSTRATION_CALLS = 10
 MAX_WIDTH = 1280
 MAX_HEIGHT = 1600
 MAX_PNG_BYTES = 2 * 1024 * 1024

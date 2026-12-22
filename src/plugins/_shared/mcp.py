@@ -28,9 +28,11 @@ def _environment(names: list[str], options: dict) -> dict[str, str]:
     """Forward only the source settings and credentials needed by enabled tools."""
     settings = {}
     if "search_arxiv" in names or "recommend_aminer" in names:
-        settings = {k: options[k] for k in ("day", "max_queries", "frontier_days", "arxiv") if k in options}
+        settings = {k: options[k] for k in ("day", "max_queries", "frontier_days", "arxiv", "privacy_filter") if k in options}
     if "read_figures" in names or "illustrate" in names:
         settings["directory"] = str(options["directory"])
+    if "read_figures" in names and "figure_sources" in options:
+        settings["figure_sources"] = options["figure_sources"]
     if "illustrate" in names:
         settings["illustrator"] = options["illustrator"]
         settings["web_search"] = options.get("web_search") is True
@@ -99,7 +101,7 @@ def build_server(tools: list[str], options: dict) -> "MCPServer":
     if "read_figures" in names:
         from plugins.execution.tools.figures import register_tools
 
-        register_tools(server, Path(options["directory"]))
+        register_tools(server, Path(options["directory"]), sources=options.get("figure_sources"))
     if "illustrate" in names:
         from plugins.execution.tools.illustrate import register_tools
 

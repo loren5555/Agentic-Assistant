@@ -82,9 +82,9 @@ def visual_details(manuscript: Manuscript, outcome: str) -> str:
     elif visuals.cover_png:
         source += "（独立封面）"
     body = "； ".join(visuals.body_figures) or "无"
-    lines = [outcome, f"封面候选 · {source}", visuals.reason, f"正文插图 · {body}",
+    lines = [*visuals.warnings, outcome, f"封面候选 · {source}", visuals.reason, f"正文插图 · {body}",
              f"制图调用 {visuals.illustration_calls} 次，失败 {len(visuals.illustration_failures)} 次",
-             *visuals.illustration_failures, *visuals.warnings]
+             *visuals.illustration_failures]
     return "。 ".join(line.rstrip("。") for line in lines if line) + "。"
 
 

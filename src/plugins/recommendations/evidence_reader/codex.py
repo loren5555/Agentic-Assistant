@@ -13,6 +13,7 @@ from collections.abc import Mapping
 import json
 import re
 from time import monotonic
+from typing import Literal
 
 from pydantic.json_schema import SkipJsonSchema
 
@@ -83,6 +84,13 @@ class _Reading(PaperEvidence):
     """Keep historical PaperEvidence intact while omitting assets from new Codex requests."""
 
     figure: SkipJsonSchema[PaperFigure | None] = None
+
+
+class _FocusedReading(_Reading):
+    """Require explicit attribution of the passages inspected for one watched paper."""
+
+    source_kind: Literal["paper", "author_project", "other"]
+    passage_location: str
 
 
 def _unavailable(evidence: PaperEvidence, reason: str) -> None:
@@ -162,11 +170,14 @@ class EvidenceReader:
         self.logger = get_logger("plugins.recommendations.evidence_reader.codex")
 
     @trace_call("component", "recommendations.read")
-    async def read(self, candidate: PaperCandidate, *, for_writing: bool = False) -> PaperEvidence:
+    async def read(self, candidate: PaperCandidate, *, for_writing: bool = False,
+                   focused: bool = False) -> PaperEvidence:
         """Return source excerpts, reader synopsis, scope and tool telemetry.
 
         Args:
             candidate: Discovered bibliographic lead to locate and inspect.
+            for_writing: Prepare source notes for a standalone article.
+            focused: Require the original passage and its location for a watched Idea.
 
         Returns:
             Partial evidence for assessment, or an explicit access failure.
@@ -201,13 +212,28 @@ class EvidenceReader:
                     "for each substantive finding. Preserve equations and implementation details "
                     "when available. Identify the precise questions that accessible evidence can "
                     "fully answer. Supply substantial paraphrased notes rather than a short synopsis."
-                    if for_writing else "") + "\n\n" + json.dumps(bibliographic_lead, ensure_ascii=False),
-                _Reading, executable=settings.executable, model=model, effort=effort,
+                    if for_writing else "") + (
+                    "\nFor this paper, follow links through directories and publication lists to the "
+                    "work itself. source_kind must describe the page supplying the excerpt. Use "
+                    "paper for the original paper or author_project for its authors' dedicated "
+                    "account of this work. Use other for an index, listing, third-party summary, "
+                    "or uncertain provenance. Record the specific method or result section, page, "
+                    "table or figure of the verbatim excerpt in passage_location. Leave it empty "
+                    "if you cannot locate the passage. Use the address of that source in source_url."
+                    if focused else "") + "\n\n" + json.dumps(bibliographic_lead, ensure_ascii=False),
+                _FocusedReading if focused else _Reading, executable=settings.executable, model=model, effort=effort,
                 timeout_seconds=settings.evidence_timeout_seconds,
             )
-            evidence = PaperEvidence.model_validate(reading.model_dump(exclude={"figure"}, exclude_unset=True))
+            evidence = PaperEvidence.model_validate(reading.model_dump(
+                exclude={"figure", "source_kind", "passage_location"}, exclude_unset=True,
+            ))
             evidence.process = process
             _verify_reading(candidate, evidence)
+            if isinstance(reading, _FocusedReading) and evidence.primary_source:
+                if reading.source_kind == "other" or not reading.passage_location.strip():
+                    _unavailable(evidence, "未在原论文或作者专题材料中定位到方法或结果。")
+                else:
+                    evidence.reading_scope += f" · 选段位置 {reading.passage_location.strip()}"
         except asyncio.CancelledError:
             self.logger.warning("Research reading cancelled: title=%r elapsed=%.2fs.", candidate.title, monotonic() - started)
             raise

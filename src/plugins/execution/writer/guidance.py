@@ -1,5 +1,6 @@
 """Compose the same manuscript contract for local and Codex Writers."""
 
+from assistant.components.execution.illustrator.models import MAX_ILLUSTRATIONS, MAX_ILLUSTRATION_CALLS
 from assistant.runtime.agent_context import load_instructions, task_guidance, writing_guidance
 
 
@@ -70,10 +71,10 @@ Return cover_marker as one complete marker from this run. It may also appear in 
 Use a source_figure only with cover_available=true, a static illustration, or the initial
 preview of an interactive illustration. Give a short cover_reason in Simplified Chinese.
 Cover-only illustrations share the same figure and call limits. If no cover is available,
-return empty strings for both fields and keep the article. Never put cover data in summary.
+leave cover_marker empty, explain the shortfall in cover_reason and keep the article. Never put cover data in summary.
 """
             if "illustrate" in tools:
-                contract += "\nIf no suitable cover is available, call illustrate with format=static before submitting."
+                contract += "\nIf no suitable cover is available, consider commissioning a dedicated cover with illustrate."
             else:
                 contract += "\nIllustrator is disabled. Only verified original figures are available."
         if "read_figures" in tools:
@@ -90,7 +91,9 @@ Attach available originals as {"kind":"source_figure","value":"{{source_figure:I
 For revision attach {"kind":"preview","value":"{{illustration:ID}}"} using the
 exact returned marker. Only a successful revision replaces the selected figure.
 Keep private materials in attachments. Use public URLs only when lookup is allowed.
-Four calls total including retries, at most two distinct figures.
+Wait for each result before commissioning the next figure.
+""" + f"""Up to {MAX_ILLUSTRATION_CALLS} calls including failures and revisions, at most {MAX_ILLUSTRATIONS}
+distinct commissioned figures including any standalone cover. Original figures count separately.
 """ + load_instructions("review-illustrations")
     elif illustrations:
         contract += "\n" + load_instructions("write-illustrations") + """
@@ -98,7 +101,7 @@ This provider supports interactive commissions only, with the full draft as cont
 Return illustration_requests=[] for ordinary prose. For each interactive figure put
 a unique marker such as {{illustration:ppo_clip}} alone on its own line in the body,
 outside Markdown structures. Use its id in illustration_requests. Do not write HTML.
-"""
+""" + f"Commission at most {MAX_ILLUSTRATIONS} distinct figures."
     else:
         contract += "\nReturn illustration_requests=[] and omit figure markers."
     return writing_guidance(task_guidance("write-manuscript") + contract + "\n" + guidance)
